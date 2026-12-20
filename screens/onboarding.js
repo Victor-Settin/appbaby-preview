@@ -31,7 +31,7 @@
   S.appstore = {
     group: 'Install', name: 'App Store page', chrome: true,
     note: 'Where every family starts. The page sells the three promises: two-tap logging, sharing with the people who help, calm insights. The privacy label says it plainly: no tracking.',
-    try: ['Tap GET — it installs, then tap OPEN.', 'Scroll the screenshots sideways.'],
+    try: ['Tap GET — it installs, then tap OPEN.', 'Swipe or drag the screenshots sideways.'],
     render: function () {
       var s = P.st.install || 'get';
       var btn = s === 'get' ? '<button class="as-get" data-a="get">GET</button>' : s === 'loading' ? '<span style="width:32px;height:32px;display:inline-block"><svg viewBox="0 0 32 32" width="32" height="32"><circle cx="16" cy="16" r="13" fill="none" stroke="#E5E5EA" stroke-width="3"/><circle cx="16" cy="16" r="13" fill="none" stroke="#0A84FF" stroke-width="3" stroke-dasharray="82" stroke-dashoffset="82" transform="rotate(-90 16 16)"><animate attributeName="stroke-dashoffset" from="82" to="0" dur="1.8s" fill="freeze"/></circle><rect x="12" y="12" width="8" height="8" rx="1.5" fill="#0A84FF"/></svg></span>' : '<button class="as-get" data-a="openapp">OPEN</button>';
@@ -39,7 +39,7 @@
         '<div style="display:flex;justify-content:space-between;align-items:center;height:44px"><span class="ios-blue" style="display:flex;align-items:center;gap:2px;font:400 17px -apple-system,sans-serif"><span style="width:22px;height:22px;display:inline-block">' + ic('back') + '</span>Search</span></div>' +
         '<div style="display:flex;gap:16px;margin:6px 0 18px">' + K.appIcon(118) + '<div style="flex:1;min-width:0;display:flex;flex-direction:column"><b style="font:600 22px/27px -apple-system,sans-serif">' + esc(NAME) + ': Baby Tracker</b><span style="font:400 15px/20px -apple-system,sans-serif;color:#6E6E73">Feeds, sleep and sharing</span><span style="flex:1"></span><div style="display:flex;justify-content:space-between;align-items:center">' + btn + '<span style="color:#6E6E73;font-size:12px;line-height:14px;text-align:right">In-app<br>purchases</span></div></div></div>' +
         '<div style="display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #E5E5EA;border-bottom:1px solid #E5E5EA;padding:10px 0;text-align:center;color:#6E6E73;font:600 11px/14px -apple-system,sans-serif">' + [['NEW', 'App'], ['AGE', '4+'], ['CATEGORY', 'Health'], ['PRICE', 'Free']].map(function (x, i) { return '<div style="' + (i ? 'border-left:1px solid #E5E5EA' : '') + '">' + x[0] + '<b style="display:block;font:700 18px/24px -apple-system,sans-serif;color:#3C3C43">' + x[1] + '</b></div>'; }).join('') + '</div>' +
-        '<div style="display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:16px -20px;padding:0 20px;scrollbar-width:none">' + shot('today') + shot('circle') + shot('insights') + '</div>' +
+        '<div class="as-shots" data-drag style="display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:16px -20px;padding:0 20px;scrollbar-width:none">' + shot('today') + shot('circle') + shot('insights') + '</div>' +
         '<p style="font:400 15px/21px -apple-system,sans-serif;margin:0 0 16px">Track feeds, sleep and diapers in two taps — one-handed, in the dark. Share with your partner, family, nanny or doula, and decide exactly what each person sees. Tracking, sharing and twins are free forever.</p>' +
         '<b style="font:700 20px/25px -apple-system,sans-serif;display:block;margin-bottom:8px">App Privacy</b>' +
         '<div style="background:#F2F2F7;border-radius:12px;padding:16px;font:400 13px/18px -apple-system,sans-serif"><div style="display:flex;gap:10px;align-items:center;margin-bottom:6px"><span style="width:22px;height:22px;color:#0A84FF">' + ic('shield') + '</span><b style="font-size:15px">Data Not Used to Track You</b></div><span style="color:#6E6E73">The developer does not use your data to track you across other companies’ apps and websites. No ads.</span></div>' +
@@ -88,19 +88,41 @@
     render: function () {
       var i = P.st.wel || 0;
       return '<div class="body flush col"><div class="nav" style="padding:0 var(--space-6);margin-bottom:0"><span></span>' + (i < 2 ? '<button class="txt" data-a="welgo" data-v="2">Skip</button>' : '<span style="height:44px"></span>') + '</div>' +
-        '<div id="wel" style="flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none">' + SLIDES.map(function (s) {
-          return '<section style="flex:none;width:100%;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;padding:0 var(--space-7);box-sizing:border-box"><div style="flex:1;display:grid;place-items:center;min-height:300px">' + s.art() + '</div><h1 class="t center" style="font-size:32px;line-height:38px">' + s.t + '</h1><p class="lead center" style="margin-bottom:var(--space-6)">' + s.s + '</p></section>';
-        }).join('') + '</div>' +
-        '<div class="ab-dots" style="margin:var(--space-2) 0 var(--space-5)">' + [0, 1, 2].map(function (k) { return '<i' + (k === i ? ' class="on"' : '') + '></i>'; }).join('') + '</div>' +
+        '<div id="wel" class="wel"><div class="wel-track" style="transform:translateX(' + (-100 * i) + '%)">' + SLIDES.map(function (s) {
+          return '<section class="wel-s"><div style="flex:1;display:grid;place-items:center;min-height:300px">' + s.art() + '</div><h1 class="t center" style="font-size:32px;line-height:38px">' + s.t + '</h1><p class="lead center" style="margin-bottom:var(--space-6)">' + s.s + '</p></section>';
+        }).join('') + '</div></div>' +
+        '<div class="ab-dots" style="margin:var(--space-2) 0 var(--space-5)">' + [0, 1, 2].map(function (k) { return '<i data-a="welgo" data-v="' + k + '" aria-label="Slide ' + (k + 1) + '"' + (k === i ? ' class="on"' : '') + '></i>'; }).join('') + '</div>' +
         '<div class="foot" style="padding-top:0">' + (i < 2 ? K.btn('Next', 'data-a="welgo" data-v="' + (i + 1) + '"') + '<button class="linkbtn" style="visibility:hidden">.</button>' : K.btn('Get started', 'data-a="go" data-v="account"') + '<button class="linkbtn" data-a="go" data-v="j-code">I have an invite</button>') + '</div></div>';
     },
     after: function (app) {
+      /* Swipe (touch) or drag (mouse) between slides. The track moves with the finger, then settles on a slide. */
       var w = app.querySelector('#wel'); if (!w) return;
-      w.scrollLeft = (P.st.wel || 0) * w.clientWidth;
-      var t; w.addEventListener('scroll', function () { clearTimeout(t); t = setTimeout(function () { var k = Math.round(w.scrollLeft / w.clientWidth); if (k !== (P.st.wel || 0)) { P.st.wel = k; P.render(); } }, 120); });
+      var tr = w.firstChild, x0 = null, dx = 0, id = null;
+      w.addEventListener('pointerdown', function (e) { if (e.button) return; x0 = e.clientX; dx = 0; id = e.pointerId; tr.classList.add('drag'); });
+      w.addEventListener('pointermove', function (e) {
+        if (x0 == null || e.pointerId !== id) return;
+        dx = e.clientX - x0; if (Math.abs(dx) > 6 && !w.hasPointerCapture(id)) w.setPointerCapture(id);
+        var i = P.st.wel || 0, edge = (i === 0 && dx > 0) || (i === 2 && dx < 0) ? 0.35 : 1;
+        tr.style.transform = 'translateX(calc(' + (-100 * i) + '% + ' + (dx * edge) + 'px))';
+      });
+      function end() {
+        if (x0 == null) return; x0 = null; tr.classList.remove('drag');
+        var i = P.st.wel || 0, k = Math.abs(dx) > w.clientWidth * 0.18 ? Math.max(0, Math.min(2, i + (dx < 0 ? 1 : -1))) : i;
+        if (Math.abs(dx) > 6) { var eat = function (ev) { ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click', eat, true); setTimeout(function () { document.removeEventListener('click', eat, true); }, 0); }
+        A.welgo(k);
+      }
+      w.addEventListener('pointerup', end); w.addEventListener('pointercancel', end);
     }
   };
-  A.welgo = function (v) { P.st.wel = +v; var w = document.getElementById('wel'); if (w) w.scrollTo({ left: +v * w.clientWidth, behavior: 'smooth' }); setTimeout(function () { P.render(); }, 380); };
+  var welT;
+  A.welgo = function (v) {
+    var k = Math.max(0, Math.min(2, +v || 0)); P.st.wel = k;
+    var tr = document.querySelector('#wel .wel-track');
+    if (!tr) { P.render(); return; }
+    tr.style.transform = 'translateX(' + (-100 * k) + '%)';
+    document.querySelectorAll('#app .ab-dots i').forEach(function (d, j) { d.classList.toggle('on', j === k); });
+    clearTimeout(welT); welT = setTimeout(function () { if (P.st.route === 'welcome') P.render(); }, 340);
+  };
 
   /* ---------- C1–C3 · Account ---------- */
   S.account = {

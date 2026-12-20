@@ -456,6 +456,16 @@
     var h = location.hash.slice(1);
     if (h && P.SCR[h] && h !== P.st.route) { P.st.route = h; }
     document.addEventListener('click', onClick);
+    /* Mouse drag scrolls sideways lists ([data-drag]); touch already swipes natively. */
+    (function () {
+      var el = null, x0 = 0, s0 = 0, moved = false;
+      document.addEventListener('pointerdown', function (e) { if (e.pointerType !== 'mouse' || e.button) return; el = e.target.closest && e.target.closest('[data-drag]'); if (!el) return; x0 = e.clientX; s0 = el.scrollLeft; moved = false; el.style.scrollSnapType = 'none'; el.style.scrollBehavior = 'auto'; });
+      document.addEventListener('pointermove', function (e) { if (!el) return; var dx = e.clientX - x0; if (Math.abs(dx) > 4) moved = true; if (moved) { el.scrollLeft = s0 - dx; e.preventDefault(); } });
+      document.addEventListener('pointerup', function () {
+        if (!el) return; var t = el; el = null; t.style.scrollSnapType = ''; t.style.scrollBehavior = '';
+        if (moved) { var eat = function (ev) { ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click', eat, true); setTimeout(function () { document.removeEventListener('click', eat, true); }, 0); }
+      });
+    })();
     document.addEventListener('input', onInput);
     document.addEventListener('change', function (e) { if (e.target.getAttribute && e.target.getAttribute('data-change')) { var a = e.target.getAttribute('data-change'); if (A[a]) A[a](e.target.value, e.target, e); } });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (P.ui.sheet || P.ui.dialog || P.ui.share)) { P.ui.sheet = P.ui.dialog = P.ui.share = null; P.render(); } });

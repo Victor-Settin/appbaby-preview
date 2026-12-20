@@ -433,3 +433,13 @@ svg.chart text { font: 500 11px var(--font-sans); fill: var(--ink-tertiary); }
 }
 .pn-close { display: none; position: absolute; right: var(--space-5); top: var(--space-5); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Welcome slides: a transform carousel (tap Next, tap a dot, swipe or drag) */
+#app .wel { flex: 1; overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+#app .wel-track { display: flex; height: 100%; transition: transform .32s cubic-bezier(.2, .8, .2, 1); will-change: transform; }
+#app .wel-track.drag { transition: none; }
+#app .wel-s { flex: none; width: 100%; display: flex; flex-direction: column; align-items: center; padding: 0 var(--space-7); box-sizing: border-box; }
+#app .ab-dots i[data-a] { cursor: pointer; transition: width .2s ease, background-color .2s ease; }
+#app [data-drag] { cursor: grab; }
+#app [data-drag]:active { cursor: grabbing; }
+@media (prefers-reduced-motion: reduce) { #app .wel-track { transition: none; } }
