@@ -471,7 +471,18 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (P.ui.sheet || P.ui.dialog || P.ui.share)) { P.ui.sheet = P.ui.dialog = P.ui.share = null; P.render(); } });
     window.addEventListener('hashchange', function () { var r = location.hash.slice(1); if (r && P.SCR[r] && r !== P.st.route) P.go(r); });
     if (window.claude && window.claude.hot) window.claude.hot.snapshot(function () { return P.st; });
-    function fit() { var ph = document.getElementById('phone'); if (!ph) return; var k = Math.min(1, (window.innerHeight - 48) / 868, (document.getElementById('device').clientWidth - 24) / 414); ph.style.setProperty('--k', k > 0 ? k : 1); }
+    /* Scale the phone to fit the window. Below KMIN it would be too small to read: keep KMIN and let the page scroll. */
+    function fit() {
+      var ph = document.getElementById('phone'), dev = document.getElementById('device'), stg = document.getElementById('stage'); if (!ph || !dev) return;
+      if (window.innerWidth <= 760) { stg.style.removeProperty('--need'); document.body.classList.remove('scroll'); return; }
+      var KMIN = 0.55, PH = 844 + 36, PW = 390 + 36, pad = 48;
+      var k = Math.min(1, (window.innerHeight - pad) / PH, dev.clientWidth / PW);
+      var tooShort = (window.innerHeight - pad) / PH < KMIN;
+      if (tooShort) k = Math.min(KMIN, dev.clientWidth / PW);
+      ph.style.setProperty('--k', k > 0 ? k : 1);
+      if (tooShort) stg.style.setProperty('--need', Math.ceil(PH * k + pad) + 'px'); else stg.style.removeProperty('--need');
+      document.body.classList.toggle('scroll', tooShort);
+    }
     window.addEventListener('resize', fit); fit();
     setInterval(tick, 1000);
     P.render('fade');

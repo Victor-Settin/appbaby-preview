@@ -5,9 +5,10 @@
 html, body { height: 100%; }
 body.stage { margin: 0; background: light-dark(#EEF0FA, #10121C); color: light-dark(#1F2433, #E8E9F0); font-family: var(--font-sans); overflow: hidden; }
 :root[data-theme="dark"] body.stage { color-scheme: dark; }
-#stage { height: 100%; display: grid; grid-template-columns: 300px minmax(0, 1fr) 300px; gap: var(--space-6); padding: var(--space-6); box-sizing: border-box; }
+#stage { height: max(100%, var(--need, 0px)); display: grid; grid-template-columns: 300px minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); gap: var(--space-6); padding: var(--space-6); box-sizing: border-box; }
 #panel, #notes { overflow-y: auto; scrollbar-width: thin; }
-#device { display: grid; place-items: center; min-height: 0; }
+#device { position: relative; min-height: 0; min-width: 0; }
+body.stage.scroll { overflow-y: auto; }
 .pn-brand { display: flex; gap: var(--space-4); align-items: center; margin-bottom: var(--space-6); }
 .pn-brand b { display: block; font: 600 22px/26px var(--font-display); }
 .pn-brand span { font: 400 13px/18px var(--font-sans); opacity: .7; }
@@ -32,7 +33,7 @@ body.stage { margin: 0; background: light-dark(#EEF0FA, #10121C); color: light-d
 .nt-meta { font: 400 13px/19px var(--font-sans); opacity: .6; margin-top: var(--space-6); }
 
 /* ---------- Phone ---------- */
-.phone { width: 390px; height: 844px; border-radius: 56px; position: relative; flex: none; box-shadow: 0 0 0 12px #0B0D16, 0 0 0 13px #2A2E3E, 0 30px 80px rgba(10,12,30,.35); transform: scale(var(--k, 1)); transform-origin: center; overflow: hidden; background: var(--bg); }
+.phone { width: 390px; height: 844px; border-radius: 56px; position: relative; flex: none; box-shadow: 0 0 0 12px #0B0D16, 0 0 0 13px #2A2E3E, 0 30px 80px rgba(10,12,30,.35); position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(var(--k, 1)); transform-origin: center; overflow: hidden; background: var(--bg); }
 #app { position: absolute; inset: 0; overflow: hidden; color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 #app button { font-family: inherit; }
 :where(#app) button { color: inherit; }
@@ -422,7 +423,8 @@ svg.chart text { font: 500 11px var(--font-sans); fill: var(--ink-tertiary); }
   #panel { position: fixed; inset: 0; z-index: 100; background: light-dark(#EEF0FA, #10121C); padding: var(--space-6) var(--space-6) var(--space-9); box-sizing: border-box; display: none; }
   #panel.open { display: block; }
   #device { position: fixed; inset: 0; display: block; }
-  .phone { width: 100%; height: 100%; border-radius: 0; box-shadow: none; transform: none; }
+  .phone { position: relative; left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; box-shadow: none; transform: none; }
+  #stage { height: 100%; }
   .sb { display: none; }
   .scr { padding-top: env(safe-area-inset-top); }
   .tabbar { height: calc(76px + env(safe-area-inset-bottom)); }
