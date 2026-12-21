@@ -71,13 +71,19 @@
   }
   P.tlItem = function (l) {
     var cat = T[l.type].cat;
-    return '<button class="tli" data-a="editlog" data-v="' + l.id + '"><span class="tm">' + F.time(l.t) + '</span><span class="nd n-' + cat + '">' + ic(T[l.type].icon) + '</span><span><b>' + P.title(l) + '</b><span>' + P.detail(l) + '</span></span></button>';
+    return '<button class="tli" data-a="editlog" data-v="' + l.id + '"><span class="tm">' + F.time(l.t) + '</span><span class="nd n-' + cat + '">' + ic(T[l.type].icon) + '</span><span><b>' + P.title(l) + '</b><span>' + P.detail(l) + '</span>' + P.extras(l) + '</span></button>';
+  };
+  /* A note line and a photo count under any timeline row that has them */
+  P.extras = function (l) {
+    var n = l.d && l.d.note, ps = (l.d && l.d.photos) || [];
+    if (!n && !ps.length) return '';
+    return '<span class="tlx">' + (ps.length ? '<i>' + ic('camera') + (ps.length > 1 ? ps.length : '') + '</i>' : '') + (n ? '<q>' + esc(n.length > 60 ? n.slice(0, 58) + '…' : n) + '</q>' : '') + '</span>';
   };
 
   S.today = {
     group: 'Everyday', name: 'Today', tabs: true, island: false,
     note: 'The home of the app. What is happening now (a running timer or the next nap window), four quick-log buttons ordered by how the baby is fed, "since last" numbers, and one timeline the whole Care Circle shares in real time.',
-    try: ['Tap Sleep: the timer starts in one tap. Tap again to wake.', 'Tap Diaper, then Wet — two taps, saved.', 'Tap Breast and tap a side to start the L/R timer.', 'Tap any timeline row to edit or delete it.', 'Switch to 3 AM in the left panel: bigger buttons, no glare.'],
+    try: ['Tap Sleep: the timer starts in one tap. Tap again to wake.', 'Forgot to start? Open Log → Sleep, pick “30” under Fell asleep, then Start.', 'After any save, tap Details on the message to add a note or a photo.', 'Tap Diaper, then Wet — two taps, saved.', 'Tap Breast and tap a side to start the L/R timer.', 'Tap any timeline row to edit or delete it.', 'Switch to 3 AM in the left panel: bigger buttons, no glare.'],
     render: function () {
       var st = P.st;
       if (st.fam && P.kids().length > 1) return P.SCR.family.render();
@@ -147,6 +153,7 @@
     }
     return K.sheetH('Breastfeeding', f ? 'Started ' + F.time(f.start) : side ? 'Last time ended on the ' + (side === 'L' ? 'left' : 'right') + '. Start ' + (side === 'L' ? 'right' : 'left') + '?' : 'Tap a side to start') +
       '<div class="bigclock" data-live="feed">' + F.clock(e.all) + '</div>' +
+      (f ? (f.side ? K.nudge('Started', 'feed', f.start) : '') : K.ago('Started', 'ago', s.ago)) +
       '<div class="sides">' + ['L', 'R'].map(function (k) {
         var on = f && f.side === k, sugg = !f && side && side !== k;
         return '<button class="side' + (on ? ' on' : '') + '" data-a="side" data-v="' + k + '" aria-pressed="' + !!on + '"><b>' + k + '</b><span data-live="feed' + k + '">' + F.clock(e[k]) + '</span><small>' + (on ? 'Tap to pause' : f ? (f.side ? 'Tap to switch' : 'Tap to resume') : sugg ? 'Suggested' : 'Tap to start') + '</small></button>';
@@ -156,7 +163,7 @@
   };
   A.side = function (k) {
     var st = P.st, f = st.timers.feed, n = P.now();
-    if (!f) { st.timers.feed = { b: st.cur, start: n, side: k, since: n, L: 0, R: 0 }; st.coach = false; }
+    if (!f) { var ago = ((P.ui.sheet && +P.ui.sheet.ago) || 0) * MIN; st.timers.feed = { b: st.cur, start: n - ago, side: k, since: n - ago, L: 0, R: 0 }; st.coach = false; }
     else if (f.side === k) { f[k] += n - f.since; f.side = null; f.since = null; }
     else { if (f.side) f[f.side] += n - f.since; f.side = k; f.since = n; }
     P.render();
@@ -191,17 +198,29 @@
   var WHERE = ['Crib', 'Bassinet', 'Stroller', 'Arms', 'Car'];
   SH.sleep = function (s) {
     var t = P.st.timers.sleep, b = P.baby();
-    if (t) return K.sheetH(esc(b.name) + ' is sleeping', 'Since ' + F.time(t.start)) + '<div class="bigclock" data-live="sleep" style="margin:var(--space-3) 0 var(--space-6)"></div>' +
+    if (t) return K.sheetH(esc(b.name) + ' is sleeping', 'Since ' + F.time(t.start)) + '<div class="bigclock" data-live="sleep" style="margin:var(--space-3) 0 var(--space-3)"></div>' + K.nudge('Fell asleep', 'sleep', t.start) +
       '<div class="fld"><label>Where</label>' + K.pills('__s.where', WHERE, s.where || 'Crib') + '</div>' + K.btn('Wake up & save', 'data-a="sleepstop"') +
       '<div class="center"><button class="linkbtn danger" data-a="sleepcancel">Cancel this timer</button></div>';
     var from = s.from || (P.now() - 60 * MIN), to = s.to || P.now();
-    return K.sheetH('Sleep', 'Start a timer, or add a sleep that already happened.') + K.btn(ic('play') + ' Start sleep timer', 'data-a="sleepstart"') +
+    var ago = +s.ago || 0;
+    return K.sheetH('Sleep', 'Start a timer, or add a sleep that already happened.') + K.ago('Fell asleep', 'ago', ago) + K.btn(ic('play') + (ago ? ' Start · asleep since ' + F.time(P.now() - ago * MIN) : ' Start sleep timer'), 'data-a="sleepstart"', 'ab-btn-primary startb') +
       '<div class="over">Add a past sleep</div><div class="inrow"><div class="fld"><label for="sf">Fell asleep</label><input id="sf" class="inp" type="time" value="' + hhmm(from) + '" data-change="sleeptime" data-v="from"></div><div class="fld"><label for="stt">Woke up</label><input id="stt" class="inp" type="time" value="' + hhmm(to) + '" data-change="sleeptime" data-v="to"></div></div>' +
       '<div class="fld"><label>Where</label>' + K.pills('__s.where', WHERE, s.where || 'Crib') + '</div>' + K.btn('Save · ' + F.dur(Math.max(0, to - from)), 'data-a="sleeppast"', 'ab-btn-secondary');
   };
   function hhmm(t) { var d = new Date(t); return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes(); }
   A.sleeptime = function (val, el) { var p = val.split(':'), d = new Date(); d.setHours(+p[0], +p[1], 0, 0); var t = d.getTime(); if (t > P.now()) t -= DAY; P.ui.sheet[el.getAttribute('data-v')] = t; P.render(); };
-  A.sleepstart = function () { P.ui.sheet = null; A.quick('sleep'); };
+  A.sleepstart = function () {
+    var ago = ((P.ui.sheet && +P.ui.sheet.ago) || 0) * MIN; P.ui.sheet = null; A.quick('sleep');
+    var t = P.st.timers.sleep; if (t && ago) { t.start = P.now() - ago; P.toast('Sleep started ' + F.durL(ago) + ' ago, at ' + F.time(t.start), { undo: '1', act: 'cancelsleep' }); P.render(); }
+  };
+  /* Move a running timer's start (forgot to tap Start). Never into the future. */
+  A.nudge = function (v) {
+    var p = v.split('|'), d = +p[1] * MIN, n = P.now(), t = p[0] === 'sleep' ? P.st.timers.sleep : p[0] === 'tummy' ? P.st.timers.tummy : P.st.timers.feed;
+    if (!t) return;
+    var ns = Math.min(n - MIN, t.start + d); d = ns - t.start; t.start = ns;
+    if (p[0] === 'feed' && t.since) t.since = Math.min(n, t.since + d);
+    P.render();
+  };
   A.sleepstop = function () { var st = P.st, t = st.timers.sleep, w = (P.ui.sheet && P.ui.sheet.where) || 'Crib'; st.timers.sleep = null; P.ui.sheet = null; var l = P.addLog('sleep', t.start, { where: w }, Math.max(P.now(), t.start + MIN), { msg: 'Sleep saved · ' + F.dur(P.now() - t.start) }); l.b = t.b; P.render(); };
   A.sleepcancel = function () { P.st.timers.sleep = null; P.ui.sheet = null; P.toast('Sleep timer cancelled'); P.render(); };
   A.sleeppast = function () { var s = P.ui.sheet, from = s.from || (P.now() - 60 * MIN), to = s.to || P.now(); if (to <= from) { P.toast('Wake-up time must be after falling asleep'); P.render(); return; } P.ui.sheet = null; P.addLog('sleep', from, { where: s.where || 'Crib' }, to); P.render(); };
@@ -258,10 +277,11 @@
   /* ---------- Activity (tummy time timer, bath, outside) ---------- */
   SH.activity = function () {
     var t = P.st.timers.tummy;
-    if (t) return K.sheetH('Tummy time', 'Started ' + F.time(t.start)) + '<div class="bigclock" data-live="tummy" style="margin:var(--space-3) 0 var(--space-6)"></div>' + K.btn('Stop & save', 'data-a="tummystop"');
-    return K.sheetH('Activity', 'Tap one to log it now.') + '<div class="big4">' + [['tummy', 'Tummy time', 'sun', 'Starts a timer'], ['Bath', 'Bath', 'bath', ''], ['Outside', 'Outside', 'globe', ''], ['Reading', 'Reading', 'book', '']].map(function (x) { return '<button class="bigb" style="background:var(--activity-soft)" data-a="actlog" data-v="' + x[0] + '">' + ic(x[2]) + x[1] + (x[3] ? '<small style="font:500 12px/16px var(--font-sans);color:var(--ink-secondary)">' + x[3] + '</small>' : '') + '</button>'; }).join('') + '</div>';
+    if (t) return K.sheetH('Tummy time', 'Started ' + F.time(t.start)) + '<div class="bigclock" data-live="tummy" style="margin:var(--space-3) 0 var(--space-3)"></div>' + K.nudge('Started', 'tummy', t.start) + K.btn('Stop & save', 'data-a="tummystop"');
+    var s = P.ui.sheet || {};
+    return K.sheetH('Activity', 'Tap one to log it.') + K.ago('Started', 'ago', s.ago) + '<div class="big4">' + [['tummy', 'Tummy time', 'sun', 'Starts a timer'], ['Bath', 'Bath', 'bath', ''], ['Outside', 'Outside', 'globe', ''], ['Reading', 'Reading', 'book', '']].map(function (x) { return '<button class="bigb" style="background:var(--activity-soft)" data-a="actlog" data-v="' + x[0] + '">' + ic(x[2]) + x[1] + (x[3] ? '<small style="font:500 12px/16px var(--font-sans);color:var(--ink-secondary)">' + x[3] + '</small>' : '') + '</button>'; }).join('') + '</div>';
   };
-  A.actlog = function (v) { if (v === 'tummy') { P.st.timers.tummy = { start: P.now() }; P.ui.sheet = null; P.toast('Tummy time started'); P.render(); return; } P.ui.sheet = null; P.addLog('activity', P.now(), { kind: v }); P.render(); };
+  A.actlog = function (v) { var ago = ((P.ui.sheet && +P.ui.sheet.ago) || 0) * MIN; if (v === 'tummy') { P.st.timers.tummy = { start: P.now() - ago }; P.ui.sheet = null; P.toast('Tummy time started' + (ago ? ' ' + F.durL(ago) + ' ago' : '')); P.render(); return; } P.ui.sheet = null; P.addLog('activity', P.now() - ago, { kind: v }); P.render(); };
   A.tummystop = function () { var t = P.st.timers.tummy; P.st.timers.tummy = null; P.ui.sheet = null; P.addLog('activity', t.start, { kind: 'Tummy time', ms: P.now() - t.start }); P.render(); };
 
   /* ---------- Note ---------- */
@@ -274,12 +294,41 @@
     var l = P.st.logs.filter(function (x) { return x.id === s.lid; })[0];
     if (!l) return K.sheetH('Not found');
     var who = l.by === P.st.user.name ? 'You' : esc(l.by);
-    return K.sheetH(P.title(l), F.day(l.t) + ' at ' + F.time(l.t) + ' · logged by ' + who) +
+    return K.sheetH('Details', F.day(l.t) + ' at ' + F.time(l.t) + ' · logged by ' + who) +
       '<div class="card" style="background:var(--surface-2)"><div class="card-h">' + K.cat(T[l.type].cat, T[l.type].icon) + '<span class="t"><b>' + P.title(l) + '</b><span>' + (P.detail(l) || '—') + '</span></span></div></div>' +
+      '<div class="fld"><label for="lnote">Note</label><textarea class="inp" id="lnote" rows="3" data-in="__lognote" data-lid="' + l.id + '" placeholder="' + (NOTE_HINT[l.type] || 'Anything worth remembering or telling the pediatrician') + '">' + esc((l.d && l.d.note) || '') + '</textarea></div>' +
+      '<div class="fld"><label>Photos</label>' + K.photos(l) + '</div>' +
       '<div class="timeadj"><span>Move time</span><div><button data-a="shift" data-v="' + l.id + '|-5">−5 min</button><button data-a="shift" data-v="' + l.id + '|5">+5 min</button></div></div>' +
       K.btn('Done', 'data-a="closesheet"', 'ab-btn-secondary') + '<div class="center" style="margin-top:var(--space-2)"><button class="linkbtn danger" data-a="dellog" data-v="' + l.id + '">Delete</button></div>' +
       '<p class="fine">Everyone in the Care Circle sees changes right away. Edits are kept in the activity log.</p>';
   };
+  var NOTE_HINT = { breast: 'Latched well, fussy on the left…', bottle: 'Took it slowly, burped twice…', sleep: 'Fell asleep on her own…', diaper: 'Looked a bit green, some redness…', pump: 'Lower than usual this morning…', solids: 'First time, made a face…', temp: 'After the vaccines…', med: 'Given with a feed…', activity: 'Lifted her head for 10 seconds…' };
+  var prevInput = P.onInput;
+  P.onInput = function (p, v, el) {
+    if (p === '__lognote') { var l = P.st.logs.filter(function (x) { return x.id === el.getAttribute('data-lid'); })[0]; if (l) { l.d.note = v; delete P.st.__lognote; P.save(); } return; }
+    if (prevInput) prevInput(p, v, el);
+  };
+  A.logphoto = function (val, el) {
+    var lid = el.getAttribute('data-v'), f = el.files && el.files[0], l = P.st.logs.filter(function (x) { return x.id === lid; })[0]; if (!f || !l) return;
+    var img = new Image(), url = URL.createObjectURL(f);
+    img.onload = function () {
+      var max = 720, k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      var pid = P.addPhoto(c.toDataURL('image/jpeg', .72));
+      if (!pid) { P.toast('Photo storage on this phone is full for the prototype'); P.render(); return; }
+      (l.d.photos = l.d.photos || []).push(pid); P.toast('Photo added'); P.render();
+    };
+    img.src = url;
+  };
+  A.photoview = function (v) { var p = v.split('|'); P.sheet('photo', { lid: p[0], i: +p[1], keepFor: true }); };
+  SH.photo = function (s) {
+    var l = P.st.logs.filter(function (x) { return x.id === s.lid; })[0]; if (!l) return K.sheetH('Not found');
+    var pid = (l.d.photos || [])[s.i];
+    return K.sheetH('Photo', P.title(l) + ' · ' + F.day(l.t) + ' at ' + F.time(l.t)) + '<img class="phbig" src="' + P.photo(pid) + '" alt="Photo on this log">' +
+      K.btn('Back to details', 'data-a="editlog" data-v="' + l.id + '"', 'ab-btn-secondary') + '<div class="center" style="margin-top:var(--space-2)"><button class="linkbtn danger" data-a="photodel" data-v="' + l.id + '|' + s.i + '">Remove photo</button></div>';
+  };
+  A.photodel = function (v) { var p = v.split('|'), l = P.st.logs.filter(function (x) { return x.id === p[0]; })[0]; var pid = l.d.photos.splice(+p[1], 1)[0]; P.delPhoto(pid); P.toast('Photo removed'); A.editlog(l.id); };
   A.shift = function (v) { var p = v.split('|'), l = P.st.logs.filter(function (x) { return x.id === p[0]; })[0]; var d = +p[1] * MIN; if (l.t + d > P.now()) return; l.t += d; if (l.end) l.end += d; P.render(); };
   A.dellog = function (v) { var l = P.st.logs.filter(function (x) { return x.id === v; })[0]; P.ui.deleted = l; P.delLog(v); P.ui.sheet = null; P.toast('Deleted', { undo: v, act: 'restore' }); P.render(); };
   A.restore = function () { var l = P.ui.deleted; if (l) { P.st.logs.push(l); P.st.logs.sort(function (a, c) { return a.t - c.t; }); } P.ui.toast = null; P.render(); };

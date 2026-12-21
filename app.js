@@ -243,6 +243,15 @@
     if (hot && hot.v === 1) saved = hot;
     P.st = saved && saved.v === 1 ? saved : freshState();
   }
+  /* Photos live under their own key: a full photo store must never stop the logs from saving. */
+  var PKEY = 'proto-photos-v1';
+  try { P.photos = JSON.parse(localStorage.getItem(PKEY) || '{}') || {}; } catch (e) { P.photos = {}; }
+  P.addPhoto = function (data) {
+    var pid = 'ph' + id(); P.photos[pid] = data;
+    try { localStorage.setItem(PKEY, JSON.stringify(P.photos)); return pid; } catch (e) { delete P.photos[pid]; return null; }
+  };
+  P.delPhoto = function (pid) { delete P.photos[pid]; try { localStorage.setItem(PKEY, JSON.stringify(P.photos)); } catch (e) { /* ignore */ } };
+  P.photo = function (pid) { return P.photos[pid] || ''; };
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(P.st)); } catch (e) { /* storage may be off: the prototype still works */ }
   }
@@ -308,7 +317,7 @@
     st.logs.sort(function (a, c) { return a.t - c.t; });
     st.coach = false;
     var who = kids.length > 1 || kids[0] !== st.cur ? ' for ' + P.kidsNames(kids) : '';
-    if (!(opts && opts.quiet)) P.toast(((opts && opts.msg) ? opts.msg + (who ? ' ·' + who : '') : T[type].label + ' saved' + who) + (st.offline ? ' on this phone' : ''), { undo: grp || first.id });
+    if (!(opts && opts.quiet)) P.toast(((opts && opts.msg) ? opts.msg + (who ? ' ·' + who : '') : T[type].label + ' saved' + who) + (st.offline ? ' on this phone' : ''), { undo: grp || first.id, more: grp ? null : first.id });
     return first;
   };
   /* Deleting by a group id removes every log saved together ("log for both") */
@@ -377,7 +386,7 @@
     if (u.alert) html += '<div class="scrim" style="background:rgba(0,0,0,.35)"></div>' + u.alert;
     if (u.dialog) html += '<div class="scrim" data-a="closedialog"></div><div class="dialog" role="alertdialog"><h3>' + u.dialog.title + '</h3><p>' + u.dialog.text + '</p><div class="row"><button class="ab-btn ab-btn-secondary ab-btn-block sm" data-a="closedialog">' + (u.dialog.cancel || 'Cancel') + '</button><button class="ab-btn ab-btn-block sm ' + (u.dialog.danger ? 'ab-btn-destructive' : 'ab-btn-primary') + '" data-a="dialogok">' + u.dialog.ok + '</button></div></div>';
     if (u.banner) html += '<button class="banner" data-a="bannertap">' + u.banner.html + '</button>';
-    if (u.toast) html += '<div class="toast' + (scr.tabs ? '' : ' low') + '" role="status"><span>' + u.toast.msg + '</span>' + (u.toast.undo ? '<button data-a="' + (u.toast.act || 'undo') + '" data-v="' + u.toast.undo + '">' + (u.toast.label || 'Undo') + '</button>' : '') + '</div>';
+    if (u.toast) html += '<div class="toast' + (scr.tabs ? '' : ' low') + '" role="status"><span>' + u.toast.msg + '</span>' + (u.toast.more ? '<button data-a="editlog" data-v="' + u.toast.more + '">Details</button>' : '') + (u.toast.undo ? '<button data-a="' + (u.toast.act || 'undo') + '" data-v="' + u.toast.undo + '">' + (u.toast.label || 'Undo') + '</button>' : '') + '</div>';
     app.innerHTML = html;
     var nb = app.querySelector('.body'); if (nb && keep) nb.scrollTop = keep;
     lastRoute = st.route;
