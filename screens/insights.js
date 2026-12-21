@@ -12,8 +12,8 @@
       var all = P.sleepMs(from, to, bid);
       out.push({
         from: from, today: k === 0, sleep: all, naps: naps, night: all - naps,
-        feeds: ls.filter(function (l) { return l.type === 'breast' || l.type === 'bottle' || l.type === 'solids'; }).length,
-        ml: ls.filter(function (l) { return l.type === 'bottle'; }).reduce(function (s, l) { return s + l.d.ml; }, 0),
+        feeds: ls.filter(function (l) { return (l.type === 'breast' || l.type === 'bottle' || l.type === 'solids' || l.type === 'tube') && !l.d.topup; }).length,
+        ml: ls.filter(function (l) { return l.type === 'bottle' || l.type === 'tube'; }).reduce(function (s, l) { return s + (l.d.ml || 0); }, 0),
         wet: ls.filter(function (l) { return l.type === 'diaper' && (l.d.kind === 'wet' || l.d.kind === 'both'); }).length,
         dirty: ls.filter(function (l) { return l.type === 'diaper' && (l.d.kind === 'dirty' || l.d.kind === 'both'); }).length,
         any: ls.length

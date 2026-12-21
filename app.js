@@ -97,6 +97,7 @@
     breast: { cat: 'feeding', icon: 'heart', label: 'Breastfeeding', perm: 'feeding' },
     bottle: { cat: 'feeding', icon: 'bottle', label: 'Bottle', perm: 'feeding' },
     solids: { cat: 'feeding', icon: 'spoon', label: 'Solids', perm: 'feeding' },
+    tube: { cat: 'feeding', icon: 'drop', label: 'Tube feeding', perm: 'feeding' },
     sleep: { cat: 'sleep', icon: 'moon', label: 'Sleep', perm: 'sleep' },
     diaper: { cat: 'diaper', icon: 'diaper', label: 'Diaper', perm: 'diaper' },
     pump: { cat: 'pumping', icon: 'pump', label: 'Pumping', perm: 'feeding' },
@@ -111,7 +112,8 @@
     var d = l.d || {};
     switch (l.type) {
       case 'breast': return 'Breastfeeding · ' + F.dur((d.L || 0) + (d.R || 0));
-      case 'bottle': return 'Bottle · ' + U.vol(d.ml);
+      case 'bottle': return (d.topup ? 'Top-up bottle · ' : 'Bottle · ') + U.vol(d.ml);
+      case 'tube': return 'Tube feeding · ' + U.vol(d.ml);
       case 'sleep': return (isNight(l) ? 'Night sleep' : 'Nap') + ' · ' + F.dur(l.end - l.t);
       case 'diaper': return 'Diaper · ' + ({ wet: 'Wet', dirty: 'Dirty', both: 'Wet + dirty', dry: 'Dry' }[d.kind]);
       case 'pump': return 'Pumped · ' + U.vol((d.L || 0) + (d.R || 0));
@@ -127,11 +129,21 @@
   }
   function detail(l) {
     var d = l.d || {}, out = [];
-    if (l.type === 'breast') out.push('Left ' + Math.round((d.L || 0) / MIN) + ' · Right ' + Math.round((d.R || 0) / MIN) + ' min');
-    if (l.type === 'bottle') out.push(d.milk === 'formula' ? 'Formula' : d.milk === 'whole' ? 'Whole milk' : 'Breast milk');
+    if (l.type === 'breast') out.push('Left ' + Math.round((d.L || 0) / MIN) + ' · Right ' + Math.round((d.R || 0) / MIN) + ' min' + (d.topupMl ? ' · + ' + U.vol(d.topupMl) + ' top-up' : ''));
+    if (l.type === 'bottle') {
+      var mn = (P.MILK_NAME || {})[d.milk] || (d.milk === 'formula' ? 'Formula' : d.milk === 'whole' ? 'Cow’s milk' : 'Breast milk');
+      out.push(d.mix ? 'Breast milk ' + U.vol(d.mix.bm) + ' + formula ' + U.vol(d.mix.f) : mn);
+      if (d.left) out.push(U.vol(d.left) + ' left over');
+      if (d.brand) out.push(esc(d.brand));
+    }
+    if (l.type === 'tube') {
+      out.push(((P.TUBE_ROUTE || {})[d.route] || 'Tube') + ' · ' + ((P.MILK_NAME || {})[d.what] || { blend: 'Blended diet', water: 'Water' }[d.what] || 'Formula'));
+      out.push(((P.TUBE_HOW || {})[d.how] || '') + (d.rate ? ' ' + d.rate + ' ml/h' : '') + (d.min ? ' · ' + d.min + ' min' : ''));
+      if (d.flush) out.push(U.vol(d.flush) + ' flush');
+    }
     if (l.type === 'sleep') out.push(F.time(l.t) + ' – ' + F.time(l.end) + (d.where ? ' · ' + d.where : ''));
-    if (l.type === 'pump') out.push('Left ' + U.vol(d.L || 0) + ' · Right ' + U.vol(d.R || 0));
-    if (l.type === 'solids' && d.reaction) out.push(d.reaction);
+    if (l.type === 'pump') out.push((d.side === 'L' ? 'Left only' : d.side === 'R' ? 'Right only' : 'Left ' + U.vol(d.L || 0) + ' · Right ' + U.vol(d.R || 0)) + (d.min ? ' · ' + d.min + ' min' : ''));
+    if (l.type === 'solids') { if (d.amt) out.push(d.amt); if (d.reaction) out.push(d.reaction); if (d.first) out.push('First time'); }
     if (l.type === 'med') out.push('Given');
     if (l.type === 'note') out.push(esc(d.text));
     if (l.by && l.by !== P.st.user.name) out.push('by ' + esc(l.by));
@@ -303,7 +315,7 @@
   P.pr = function (b) { b = b || P.baby(); return b.sex === 'boy' ? { s: 'he', o: 'him', p: 'his' } : b.sex === 'girl' ? { s: 'she', o: 'her', p: 'her' } : { s: 'they', o: 'them', p: 'their' }; };
   P.logs = function (from, to, type, bid) {
     var b = bid || P.st.cur;
-    return P.st.logs.filter(function (l) { return l.b === b && (!type || l.type === type || (type === 'feed' && (l.type === 'breast' || l.type === 'bottle'))) && l.t >= (from || 0) && l.t < (to || Infinity); });
+    return P.st.logs.filter(function (l) { return l.b === b && (!type || l.type === type || (type === 'feed' && (l.type === 'breast' || l.type === 'tube' || (l.type === 'bottle' && !l.d.topup)))) && l.t >= (from || 0) && l.t < (to || Infinity); });
   };
   P.last = function (type, bid) { var l = P.logs(0, Infinity, type, bid); return l[l.length - 1] || null; };
   P.addLog = function (type, t, d, end, opts) {
@@ -406,6 +418,7 @@
     feedL: function () { return F.clock(P.feedElapsed().L); },
     feedR: function () { return F.clock(P.feedElapsed().R); },
     tummy: function () { var t = P.st.timers.tummy; return t ? F.clock(now() - t.start) : ''; },
+    tube: function () { var t = P.st.timers.tube; return t ? F.clock(now() - t.start) : ''; },
     contraction: function () { var c = P.st.expect.cur; return c ? F.clock(now() - c) : '0:00'; }
   };
   function tick() {

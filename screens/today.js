@@ -83,7 +83,7 @@
   S.today = {
     group: 'Everyday', name: 'Today', tabs: true, island: false,
     note: 'The home of the app. What is happening now (a running timer or the next nap window), four quick-log buttons ordered by how the baby is fed, "since last" numbers, and one timeline the whole Care Circle shares in real time.',
-    try: ['Tap Sleep: the timer starts in one tap. Tap again to wake.', 'Forgot to start? Open Log → Sleep, pick “30” under Fell asleep, then Start.', 'After any save, tap Details on the message to add a note or a photo.', 'Tap Diaper, then Wet — two taps, saved.', 'Tap Breast and tap a side to start the L/R timer.', 'Tap any timeline row to edit or delete it.', 'Switch to 3 AM in the left panel: bigger buttons, no glare.'],
+    try: ['Tap Sleep: the timer starts in one tap. Tap again to wake.', 'Forgot to start? Open Log → Sleep, pick “30” under Fell asleep, then Start.', 'After any save, tap Details on the message to add a note or a photo.', 'Breast: tap Start Right, then Switch to the left; add a top-up bottle before saving.', 'Log → Bottle → Breast milk + formula; Log → Tube for tube feeding.', 'Tap Diaper, then Wet — two taps, saved.', 'Tap Breast and tap a side to start the L/R timer.', 'Tap any timeline row to edit or delete it.', 'Switch to 3 AM in the left panel: bigger buttons, no glare.'],
     render: function () {
       var st = P.st;
       if (st.fam && P.kids().length > 1) return P.SCR.family.render();
@@ -111,7 +111,7 @@
       for (var k = 0; k < 8; k++) {
         var from = d0 - k * DAY, to = from + DAY, ls = P.logs(from, to).slice().reverse();
         if (!ls.length) continue;
-        var feeds = ls.filter(function (l) { return l.type === 'breast' || l.type === 'bottle'; }).length, di = ls.filter(function (l) { return l.type === 'diaper'; }).length;
+        var feeds = ls.filter(function (l) { return (l.type === 'breast' || l.type === 'bottle' || l.type === 'tube') && !l.d.topup; }).length, di = ls.filter(function (l) { return l.type === 'diaper'; }).length;
         out += '<div class="over" style="display:block">' + F.day(from) + ' <span style="font-weight:400">· ' + feeds + ' feeds · ' + F.dur(P.sleepMs(from, Math.min(to, P.now()))) + ' sleep · ' + di + ' diapers</span></div><div class="tl">' + ls.map(P.tlItem).join('') + '</div>';
       }
       return '<div class="body">' + K.nav({ title: 'All days' }) + (out || '<div class="empty"><b>No logs yet</b>Your history builds up here.</div>') + '</div>';
@@ -134,7 +134,7 @@
   A.cancelsleep = function () { P.st.timers.sleep = null; P.ui.toast = null; P.render(); };
 
   /* ---------- Log sheet (all categories) ---------- */
-  var GRID = [['breast', 'Breast'], ['bottle', 'Bottle'], ['pump', 'Pump'], ['solids', 'Solids'], ['sleep', 'Sleep'], ['diaper', 'Diaper'], ['activity', 'Activity'], ['note', 'Note'], ['growth', 'Growth'], ['temp', 'Temp'], ['med', 'Medicine'], ['milestone', 'Milestone']];
+  var GRID = [['breast', 'Breast'], ['bottle', 'Bottle'], ['pump', 'Pump'], ['solids', 'Solids'], ['tube', 'Tube'], ['sleep', 'Sleep'], ['diaper', 'Diaper'], ['activity', 'Activity'], ['note', 'Note'], ['growth', 'Growth'], ['temp', 'Temp'], ['med', 'Medicine'], ['milestone', 'Milestone']];
   SH.log = function () {
     var b = P.baby();
     return K.sheetH(P.kids().length > 1 ? 'Log something' : 'Log for ' + esc(b.name), 'Everything saves on this phone first, then syncs.') + '<div class="lgrid">' + GRID.map(function (g) { return '<button class="lt" data-a="pick" data-v="' + g[0] + '">' + K.cat(T[g[0]].cat, T[g[0]].icon) + g[1] + '</button>'; }).join('') + '</div>' +
@@ -143,22 +143,39 @@
   A.pick = function (v) { if (v === 'milestone') { P.go('milestones'); return; } if (v === 'growth') { P.sheet('growth'); return; } P.sheet(v === 'sleep' && !P.st.timers.sleep ? 'sleep' : v); };
   A.voice = function () { P.toast('Natural-language logging is planned for a later phase'); P.render(); };
 
-  /* ---------- Breastfeeding: dual L/R timer ---------- */
+  /* ---------- Breastfeeding: dual L/R timer, top-up bottle ---------- */
+  var MILK = [['breast', 'Breast milk'], ['formula', 'Formula'], ['mixed', 'Breast milk + formula'], ['donor', 'Donor milk'], ['fortified', 'Fortified breast milk'], ['whole', 'Cow’s milk'], ['goat', 'Goat’s milk'], ['soy', 'Soy milk'], ['oat', 'Oat milk'], ['almond', 'Almond milk'], ['other', 'Other']];
+  var MILK_NAME = {}; MILK.forEach(function (m) { MILK_NAME[m[0]] = m[1]; });
+  P.MILK_NAME = MILK_NAME;
+  var NOT_INFANT = { whole: 1, goat: 1, soy: 1, oat: 1, almond: 1 };
+  function milkList(b) { var m = F.months(b.birth); return m >= 12 ? MILK.slice(5, 10).concat(MILK.slice(0, 5), [MILK[10]]) : MILK; }
+  function volStep() { return U.us() ? U.ozToMl(.5) : 10; }
+  function stepperV(path, ml, act, lbl) { return '<div class="stepper"><button data-a="' + act + '" data-v="' + path + '|-1" aria-label="Less ' + lbl + '">−</button><div class="v">' + U.vol(ml).split(' ')[0] + '<small>' + (U.us() ? 'fl oz' : 'ml') + (lbl ? ' · ' + lbl : '') + '</small></div><button data-a="' + act + '" data-v="' + path + '|1" aria-label="More ' + lbl + '">+</button></div>'; }
+  A.vstep = function (v) { var p = v.split('|'), s = P.ui.sheet, k = p[0], st = volStep(); s[k] = Math.max(0, Math.min(U.ozToMl(16), (s[k] || 0) + +p[1] * st)); P.render(); };
+  function topupBlock(s) {
+    if (!s.topup) return '<button class="addrow" data-a="set" data-v="__s.topup=true">' + ic('plus') + 'Add a top-up bottle</button>';
+    if (s.tuMl == null) s.tuMl = U.ozToMl(1);
+    return '<div class="subcard"><div class="subcard-h"><b>Top-up bottle</b><button class="linkbtn" data-a="set" data-v="__s.topup=false">Remove</button></div>' +
+      K.pills('__s.tuMilk', [['breast', 'Breast milk'], ['formula', 'Formula'], ['donor', 'Donor milk']], s.tuMilk || 'breast') + stepperV('tuMl', s.tuMl, 'vstep', '') + '</div>';
+  }
+  function saveTopup(s, t) { if (!s.topup || !s.tuMl) return null; return P.addLog('bottle', t, { ml: s.tuMl, milk: s.tuMilk || 'breast', topup: true }, null, { quiet: true }); }
   SH.breast = function (s) {
-    var f = P.st.timers.feed, side = P.lastSide(), e = P.feedElapsed();
+    var f = P.st.timers.feed, side = P.lastSide(), e = P.feedElapsed(), next = side === 'L' ? 'R' : side === 'R' ? 'L' : null;
     if (s.manual) {
       return K.sheetH('Breastfeeding', 'Add a feed that already happened') + K.timeAdj('Started', 'at', s.at || P.now()) +
         '<div class="inrow">' + ['L', 'R'].map(function (k) { var v = s['m' + k] == null ? 8 : s['m' + k]; return '<div><div class="center sub">' + (k === 'L' ? 'Left' : 'Right') + '</div><div class="stepper" style="margin-top:var(--space-2)"><button data-a="mstep" data-v="m' + k + '|-1" aria-label="Less">−</button><div class="v">' + v + '<small>min</small></div><button data-a="mstep" data-v="m' + k + '|1" aria-label="More">+</button></div></div>'; }).join('') + '</div>' +
-        K.btn('Save feed', 'data-a="feedmanual"') + '<div class="center"><button class="linkbtn" data-a="set" data-v="__s.manual=false">Use the timer instead</button></div>';
+        topupBlock(s) + K.btn('Save feed', 'data-a="feedmanual"') + '<div class="center"><button class="linkbtn" data-a="set" data-v="__s.manual=false">Use the timer instead</button></div>';
     }
-    return K.sheetH('Breastfeeding', f ? 'Started ' + F.time(f.start) : side ? 'Last time ended on the ' + (side === 'L' ? 'left' : 'right') + '. Start ' + (side === 'L' ? 'right' : 'left') + '?' : 'Tap a side to start') +
+    var sub = f ? (f.side ? 'Feeding on the ' + (f.side === 'L' ? 'left' : 'right') : 'Paused · tap a side to go on') : next ? 'Last feed ended on the ' + (side === 'L' ? 'left' : 'right') + '. Start on the ' + (next === 'L' ? 'left' : 'right') + '?' : 'Tap a side to start';
+    return K.sheetH('Breastfeeding', sub) +
       '<div class="bigclock" data-live="feed">' + F.clock(e.all) + '</div>' +
       (f ? (f.side ? K.nudge('Started', 'feed', f.start) : '') : K.ago('Started', 'ago', s.ago)) +
       '<div class="sides">' + ['L', 'R'].map(function (k) {
-        var on = f && f.side === k, sugg = !f && side && side !== k;
-        return '<button class="side' + (on ? ' on' : '') + '" data-a="side" data-v="' + k + '" aria-pressed="' + !!on + '"><b>' + k + '</b><span data-live="feed' + k + '">' + F.clock(e[k]) + '</span><small>' + (on ? 'Tap to pause' : f ? (f.side ? 'Tap to switch' : 'Tap to resume') : sugg ? 'Suggested' : 'Tap to start') + '</small></button>';
+        var on = f && f.side === k, sugg = !f && next === k, nm = k === 'L' ? 'Left' : 'Right';
+        var act = on ? 'Pause' : f ? (f.side ? 'Switch' : 'Resume') : 'Start';
+        return '<button class="side' + (on ? ' on' : '') + (sugg ? ' sugg' : '') + '" data-a="side" data-v="' + k + '" aria-pressed="' + !!on + '" aria-label="' + act + ' ' + nm + '">' + (sugg ? '<i class="nexttag">Next</i>' : '') + '<small class="act">' + act + '</small><b>' + nm + '</b><span data-live="feed' + k + '">' + F.clock(e[k]) + '</span></button>';
       }).join('') + '</div>' +
-      (f ? K.btn('Finish & save', 'data-a="feedsave"') + '<div class="center"><button class="linkbtn danger" data-a="feeddiscard">Discard</button></div>' : '<div class="center"><button class="linkbtn" data-a="set" data-v="__s.manual=true">Enter manually</button></div>') +
+      (f ? topupBlock(s) + K.btn('Finish & save', 'data-a="feedsave"') + '<div class="center"><button class="linkbtn danger" data-a="feeddiscard">Discard</button></div>' : '<div class="center"><button class="linkbtn" data-a="set" data-v="__s.manual=true">Add a past feed</button></div>') +
       '<p class="fine">The timer keeps running if you close this or lock your phone.</p>';
   };
   A.side = function (k) {
@@ -169,30 +186,85 @@
     P.render();
   };
   A.feedsave = function () {
-    var st = P.st, f = st.timers.feed, e = P.feedElapsed();
+    var st = P.st, f = st.timers.feed, e = P.feedElapsed(), s = P.ui.sheet || {};
     var last = f.side || (e.R >= e.L ? 'R' : 'L');
     st.timers.feed = null; P.ui.sheet = null;
-    P.addLog('breast', f.start, { L: Math.max(e.L, e.L ? MIN : 0), R: Math.max(e.R, e.R ? MIN : 0), lastSide: last });
+    var tu = saveTopup(s, P.now());
+    P.addLog('breast', f.start, { L: Math.max(e.L, e.L ? MIN : 0), R: Math.max(e.R, e.R ? MIN : 0), lastSide: last, topupMl: tu ? tu.d.ml : 0 }, null, { msg: 'Feed saved · ' + F.dur(e.all) + (tu ? ' + ' + U.vol(tu.d.ml) + ' top-up' : '') });
     P.render();
   };
   A.feeddiscard = function () { P.st.timers.feed = null; P.ui.sheet = null; P.toast('Feed discarded'); P.render(); };
   A.mstep = function (v) { var p = v.split('|'), s = P.ui.sheet; s[p[0]] = Math.max(0, Math.min(60, (s[p[0]] == null ? 8 : s[p[0]]) + +p[1])); P.render(); };
-  A.feedmanual = function () { var s = P.ui.sheet; P.ui.sheet = null; P.addLog('breast', s.at || P.now(), { L: (s.mL == null ? 8 : s.mL) * MIN, R: (s.mR == null ? 8 : s.mR) * MIN }); P.render(); };
+  A.feedmanual = function () {
+    var s = P.ui.sheet, t = s.at || P.now(), L = (s.mL == null ? 8 : s.mL) * MIN, R = (s.mR == null ? 8 : s.mR) * MIN; P.ui.sheet = null;
+    var tu = saveTopup(s, t + L + R);
+    P.addLog('breast', t, { L: L, R: R, lastSide: R >= L ? 'R' : 'L', topupMl: tu ? tu.d.ml : 0 }); P.render();
+  };
   // "__s." paths write into the open sheet's own state
   var origSet = A.set;
   A.set = function (v, el) { if (v.indexOf('__s.') === 0) { var i = v.indexOf('='), val = v.slice(i + 1); P.ui.sheet[v.slice(4, i)] = val === 'true' ? true : val === 'false' ? false : /^-?\d+(\.\d+)?$/.test(val) ? +val : val; P.render(); return; } origSet(v, el); };
 
-  /* ---------- Bottle ---------- */
-  function lastBottleMl() { var l = P.last('bottle'); return l ? l.d.ml : U.ozToMl(4); }
+  /* ---------- Bottle: every milk type, mixed split, leftover ---------- */
+  function lastBottle() { return P.logs(0, Infinity, 'bottle').filter(function (l) { return !l.d.topup; }).pop(); }
   SH.bottle = function (s) {
-    if (s.ml == null) s.ml = lastBottleMl();
-    var milk = s.milk || 'breast';
-    return K.sheetH('Bottle', 'Same as last time? Just tap Save.') + K.seg('__s.milk', [['breast', 'Breast milk'], ['formula', 'Formula'], ['mixed', 'Mixed']], milk) +
-      '<div class="stepper"><button data-a="mlstep" data-v="-1" aria-label="Less">−</button><div class="v">' + U.vol(s.ml).split(' ')[0] + '<small>' + (U.us() ? 'fl oz' : 'ml') + '</small></div><button data-a="mlstep" data-v="1" aria-label="More">+</button></div>' +
-      K.timeAdj('Time', 'at', s.at || P.now()) + K.btn('Save', 'data-a="bottlesave"');
+    var b = P.baby(), lb = lastBottle();
+    if (s.milk == null) s.milk = lb ? lb.d.milk : 'breast';
+    if (s.ml == null) s.ml = lb ? lb.d.ml : U.ozToMl(4);
+    if (s.mix == null) s.mix = lb && lb.d.mix ? Object.assign({}, lb.d.mix) : { bm: Math.round(s.ml / 2), f: s.ml - Math.round(s.ml / 2) };
+    if (s.brand == null) s.brand = (P.logs(0, Infinity, 'bottle').filter(function (l) { return l.d.brand; }).pop() || { d: {} }).d.brand || '';
+    var young = F.months(b.birth) < 12, mixed = s.milk === 'mixed';
+    var total = mixed ? (s.mix.bm || 0) + (s.mix.f || 0) : s.ml;
+    return K.sheetH('Bottle', lb ? 'Same as last time? Just tap Save.' : 'Pick the milk and the amount.') +
+      '<div class="fld"><label>Milk</label><div class="pillscroll">' + K.pills('__s.milk', milkList(b), s.milk) + '</div></div>' +
+      (young && NOT_INFANT[s.milk] ? K.note('Most pediatricians suggest breast milk or formula until 12 months. Ask ' + esc(b.name) + '’s pediatrician before switching.', 'health-soft') : '') +
+      (mixed ? '<div class="inrow">' + [['bm', 'Breast milk'], ['f', 'Formula']].map(function (x) { return '<div><div class="center sub">' + x[1] + '</div><div class="stepper" style="margin-top:var(--space-2);padding:var(--space-2)"><button style="width:44px;height:44px" data-a="mixstep" data-v="' + x[0] + '|-1" aria-label="Less ' + x[1] + '">−</button><div class="v" style="font-size:26px">' + U.vol(s.mix[x[0]] || 0).split(' ')[0] + '<small>' + (U.us() ? 'oz' : 'ml') + '</small></div><button style="width:44px;height:44px" data-a="mixstep" data-v="' + x[0] + '|1" aria-label="More ' + x[1] + '">+</button></div></div>'; }).join('') + '</div><p class="sub center" style="margin:var(--space-2) 0 var(--space-4)">Total ' + U.vol(total) + '</p>'
+        : stepperV('ml', s.ml, 'vstep', '')) +
+      (/formula|mixed/.test(s.milk) ? '<div class="fld"><label for="fb">Formula brand <span class="opt">optional</span></label><input id="fb" class="inp" data-in="__fbrand" value="' + esc(s.brand) + '" placeholder="e.g. the one on the can"></div>' : '') +
+      (s.left == null ? '<button class="addrow" data-a="set" data-v="__s.left=' + volStep() + '">' + ic('plus') + 'Didn’t finish it? Add what was left</button>'
+        : '<div class="subcard"><div class="subcard-h"><b>Left in the bottle</b><button class="linkbtn" data-a="clearleft">Remove</button></div>' + stepperV('left', s.left, 'vstep', '') + '<p class="sub center" style="margin:0">Drank ' + U.vol(Math.max(0, total - s.left)) + '</p></div>') +
+      K.timeAdj('Time', 'at', s.at || P.now()) + K.btn('Save · ' + U.vol(Math.max(0, total - (s.left || 0))), 'data-a="bottlesave"');
   };
-  A.mlstep = function (v) { var s = P.ui.sheet, step = U.us() ? U.ozToMl(.5) : 10; s.ml = Math.max(step, Math.min(U.ozToMl(12), s.ml + +v * step)); P.render(); };
-  A.bottlesave = function () { var s = P.ui.sheet; P.ui.sheet = null; P.addLog('bottle', s.at || P.now(), { ml: s.ml, milk: s.milk || 'breast' }); P.render(); };
+  A.mixstep = function (v) { var p = v.split('|'), s = P.ui.sheet; s.mix[p[0]] = Math.max(0, Math.min(U.ozToMl(12), (s.mix[p[0]] || 0) + +p[1] * volStep())); P.render(); };
+  A.clearleft = function () { P.ui.sheet.left = null; P.render(); };
+  A.mlstep = function (v) { A.vstep('ml|' + v); };
+  A.bottlesave = function () {
+    var s = P.ui.sheet, mixed = s.milk === 'mixed', total = mixed ? (s.mix.bm || 0) + (s.mix.f || 0) : s.ml;
+    if (!total) { P.toast('Add an amount first'); P.render(); return; }
+    var d = { ml: Math.max(0, total - (s.left || 0)), offered: total, milk: s.milk || 'breast' };
+    if (mixed) d.mix = { bm: s.mix.bm, f: s.mix.f };
+    if (s.left) d.left = s.left;
+    var br = (P.st.__fbrand != null ? P.st.__fbrand : s.brand || '').trim(); if (br && /formula|mixed/.test(d.milk)) d.brand = br; delete P.st.__fbrand;
+    P.ui.sheet = null; P.addLog('bottle', s.at || P.now(), d, null, { msg: 'Bottle saved · ' + U.vol(d.ml) + ' ' + MILK_NAME[d.milk].toLowerCase().replace('breast milk + formula', 'mixed') }); P.render();
+  };
+
+  /* ---------- Tube feeding: record what was given, never set a rate ---------- */
+  var ROUTE = [['ng', 'NG tube'], ['g', 'G-tube'], ['gj', 'GJ-tube'], ['other', 'Other']], HOW = [['pump', 'Pump'], ['gravity', 'Gravity'], ['bolus', 'Syringe']];
+  P.TUBE_ROUTE = { ng: 'NG tube', g: 'G-tube', gj: 'GJ-tube', other: 'Tube' }; P.TUBE_HOW = { pump: 'Pump', gravity: 'Gravity', bolus: 'Syringe' };
+  function lastTube() { return P.last('tube'); }
+  SH.tube = function (s) {
+    var t = P.st.timers.tube, lt = lastTube(), d0 = lt ? lt.d : {};
+    if (s.route == null) s.route = d0.route || 'g'; if (s.what == null) s.what = d0.what || 'formula'; if (s.how == null) s.how = d0.how || 'pump';
+    if (s.ml == null) s.ml = d0.ml || U.ozToMl(4); if (s.rate == null) s.rate = d0.rate || 60; if (s.min == null) s.min = d0.min || 30;
+    var fields = '<div class="fld"><label>Tube</label>' + K.seg('__s.route', ROUTE, s.route, 'sm') + '</div>' +
+      '<div class="fld"><label>What was given</label><div class="pillscroll">' + K.pills('__s.what', [['formula', 'Formula'], ['breast', 'Breast milk'], ['fortified', 'Fortified breast milk'], ['donor', 'Donor milk'], ['blend', 'Blended diet'], ['water', 'Water only'], ['other', 'Other']], s.what) + '</div></div>' +
+      '<div class="fld"><label>How</label>' + K.seg('__s.how', HOW, s.how, 'sm') + '</div>' +
+      stepperV('ml', s.ml, 'vstep', 'total') +
+      (s.how === 'pump' ? '<div class="stepper"><button data-a="tstep2" data-v="rate|-5" aria-label="Lower rate">−</button><div class="v">' + s.rate + '<small>ml per hour · from the care plan</small></div><button data-a="tstep2" data-v="rate|5" aria-label="Higher rate">+</button></div>' : '') +
+      (s.flush == null ? '<button class="addrow" data-a="set" data-v="__s.flush=' + U.ozToMl(.5) + '">' + ic('plus') + 'Add a water flush</button>' : '<div class="subcard"><div class="subcard-h"><b>Water flush</b><button class="linkbtn" data-a="clearflush">Remove</button></div>' + stepperV('flush', s.flush, 'vstep', '') + '</div>');
+    var rule = K.note('Follow the plan from ' + esc(P.baby().name) + '’s care team. We record what was given; we never set volumes or rates.');
+    if (t) return K.sheetH('Tube feeding', 'Running since ' + F.time(t.start)) + '<div class="bigclock" data-live="tube" style="margin:var(--space-3) 0 var(--space-3)"></div>' + K.nudge('Started', 'tube', t.start) + fields + K.btn('Stop & save', 'data-a="tubestop"') + '<div class="center"><button class="linkbtn danger" data-a="tubecancel">Cancel this timer</button></div>';
+    if (s.past) return K.sheetH('Tube feeding', 'Add a feed that already happened') + K.timeAdj('Started', 'at', s.at || P.now()) + fields +
+      '<div class="stepper"><button data-a="tstep2" data-v="min|-5" aria-label="Shorter">−</button><div class="v">' + s.min + '<small>minutes</small></div><button data-a="tstep2" data-v="min|5" aria-label="Longer">+</button></div>' + rule + K.btn('Save', 'data-a="tubepast"') + '<div class="center"><button class="linkbtn" data-a="set" data-v="__s.past=false">Use the timer instead</button></div>';
+    return K.sheetH('Tube feeding', lt ? 'Same as last time? Check and tap Start.' : 'Set it up once; next time it is pre-filled.') + K.ago('Started', 'ago', s.ago) +
+      K.btn(ic('play') + ' Start feed', 'data-a="tubestart"', 'ab-btn-primary startb') + fields + rule + '<div class="center"><button class="linkbtn" data-a="set" data-v="__s.past=true">Add a past feed</button></div>';
+  };
+  A.tstep2 = function (v) { var p = v.split('|'), s = P.ui.sheet; s[p[0]] = Math.max(p[0] === 'rate' ? 5 : 5, Math.min(p[0] === 'rate' ? 300 : 600, (s[p[0]] || 0) + +p[1])); P.render(); };
+  A.clearflush = function () { P.ui.sheet.flush = null; P.render(); };
+  function tubeData(s) { var d = { route: s.route, what: s.what, how: s.how, ml: s.ml }; if (s.how === 'pump') d.rate = s.rate; if (s.flush) d.flush = s.flush; return d; }
+  A.tubestart = function () { var s = P.ui.sheet, ago = (+s.ago || 0) * MIN; P.st.timers.tube = { b: P.st.cur, start: P.now() - ago }; P.ui.sheet = Object.assign({}, s, { type: 'tube', ago: 0 }); P.toast('Tube feed started' + (ago ? ' ' + F.durL(ago) + ' ago' : '')); P.render(); };
+  A.tubestop = function () { var t = P.st.timers.tube, s = P.ui.sheet; P.st.timers.tube = null; P.ui.sheet = null; var d = tubeData(s); d.min = Math.max(1, Math.round((P.now() - t.start) / MIN)); var l = P.addLog('tube', t.start, d, Math.max(P.now(), t.start + MIN), { msg: 'Tube feed saved · ' + U.vol(d.ml) }); l.b = t.b; P.render(); };
+  A.tubecancel = function () { P.st.timers.tube = null; P.ui.sheet = null; P.toast('Tube timer cancelled'); P.render(); };
+  A.tubepast = function () { var s = P.ui.sheet, t = s.at || P.now(), d = tubeData(s); d.min = s.min; P.ui.sheet = null; P.addLog('tube', t, d, t + s.min * MIN, { msg: 'Tube feed saved · ' + U.vol(d.ml) }); P.render(); };
 
   /* ---------- Sleep ---------- */
   var WHERE = ['Crib', 'Bassinet', 'Stroller', 'Arms', 'Car'];
@@ -215,7 +287,7 @@
   };
   /* Move a running timer's start (forgot to tap Start). Never into the future. */
   A.nudge = function (v) {
-    var p = v.split('|'), d = +p[1] * MIN, n = P.now(), t = p[0] === 'sleep' ? P.st.timers.sleep : p[0] === 'tummy' ? P.st.timers.tummy : P.st.timers.feed;
+    var p = v.split('|'), d = +p[1] * MIN, n = P.now(), t = p[0] === 'sleep' ? P.st.timers.sleep : p[0] === 'tummy' ? P.st.timers.tummy : p[0] === 'tube' ? P.st.timers.tube : P.st.timers.feed;
     if (!t) return;
     var ns = Math.min(n - MIN, t.start + d); d = ns - t.start; t.start = ns;
     if (p[0] === 'feed' && t.since) t.since = Math.min(n, t.since + d);
@@ -232,26 +304,48 @@
   };
   A.diapersave = function (v) { var s = P.ui.sheet; P.ui.sheet = null; P.addLog('diaper', s.at || P.now(), { kind: v }, null, { msg: 'Diaper saved · ' + { wet: 'Wet', dirty: 'Dirty', both: 'Wet + dirty', dry: 'Dry' }[v] }); P.render(); };
 
-  /* ---------- Pump ---------- */
+  /* ---------- Pump: left, right or both, amount per side ---------- */
   SH.pump = function (s) {
-    if (s.L == null) s.L = U.ozToMl(2); if (s.R == null) s.R = U.ozToMl(2);
-    return K.sheetH('Pumping', 'Total ' + U.vol(s.L + s.R)) + '<div class="inrow">' + ['L', 'R'].map(function (k) { return '<div><div class="center sub">' + (k === 'L' ? 'Left' : 'Right') + '</div><div class="stepper" style="margin-top:var(--space-2);padding:var(--space-2)"><button style="width:44px;height:44px" data-a="pstep" data-v="' + k + '|-1" aria-label="Less">−</button><div class="v" style="font-size:26px">' + U.vol(s[k]).split(' ')[0] + '<small>' + (U.us() ? 'oz' : 'ml') + '</small></div><button style="width:44px;height:44px" data-a="pstep" data-v="' + k + '|1" aria-label="More">+</button></div></div>'; }).join('') + '</div>' +
+    if (s.L == null) s.L = U.ozToMl(2); if (s.R == null) s.R = U.ozToMl(2); if (s.min == null) s.min = 15;
+    var side = s.side || 'both', ks = side === 'both' ? ['L', 'R'] : [side], tot = ks.reduce(function (a, k) { return a + s[k]; }, 0);
+    return K.sheetH('Pumping', 'Total ' + U.vol(tot)) + K.seg('__s.side', [['both', 'Both sides'], ['L', 'Left'], ['R', 'Right']], side) +
+      '<div class="' + (ks.length > 1 ? 'inrow' : '') + '">' + ks.map(function (k) { return '<div><div class="center sub">' + (k === 'L' ? 'Left' : 'Right') + '</div><div class="stepper" style="margin-top:var(--space-2);padding:var(--space-2)"><button style="width:44px;height:44px" data-a="pstep" data-v="' + k + '|-1" aria-label="Less">−</button><div class="v" style="font-size:26px">' + U.vol(s[k]).split(' ')[0] + '<small>' + (U.us() ? 'oz' : 'ml') + '</small></div><button style="width:44px;height:44px" data-a="pstep" data-v="' + k + '|1" aria-label="More">+</button></div></div>'; }).join('') + '</div>' +
+      '<div class="fld"><label>How long</label>' + K.pills('__s.min', [[10, '10 min'], [15, '15 min'], [20, '20 min'], [30, '30 min'], [45, '45 min']], s.min) + '</div>' +
+      K.timeAdj('Time', 'at', s.at || P.now()) +
       '<div class="ab-li" style="padding:var(--space-3) 0"><span class="t"><b>Add to milk stash</b><span>Fridge · use by ' + F.short(P.now() + 4 * DAY) + ' (CDC storage guide)</span></span>' + '<button class="ab-switch' + (s.stash !== false ? ' on' : '') + '" data-a="set" data-v="__s.stash=' + (s.stash === false) + '" role="switch" aria-checked="' + (s.stash !== false) + '"></button></div>' +
       K.btn('Save', 'data-a="pumpsave"');
   };
-  A.pstep = function (v) { var p = v.split('|'), s = P.ui.sheet, step = U.us() ? U.ozToMl(.5) : 10; s[p[0]] = Math.max(0, s[p[0]] + +p[1] * step); P.render(); };
-  A.pumpsave = function () { var s = P.ui.sheet; P.ui.sheet = null; P.addLog('pump', P.now(), { L: s.L, R: s.R }, null, { msg: 'Pumped ' + U.vol(s.L + s.R) + (s.stash !== false ? ' · added to stash' : '') }); P.render(); };
-
-  /* ---------- Solids ---------- */
-  SH.solids = function (s) {
-    var b = P.baby(), young = F.months(b.birth) < 6;
-    return K.sheetH('Solids', 'Track new foods and how they went.') + (young ? K.note('Most babies start solids around 6 months. Ask your pediatrician when ' + esc(b.name) + ' is ready.', 'feeding-soft') : '') +
-      '<div class="fld"><label>Food</label>' + K.pills('__s.food', ['Banana', 'Sweet potato', 'Avocado', 'Oatmeal', 'Peanut', 'Egg'], s.food || 'Sweet potato') + '</div>' +
-      '<div class="fld"><label>How did it go?</label>' + K.seg('__s.reaction', ['Loved it', 'Okay', 'Not a fan'], s.reaction || 'Loved it') + '</div>' +
-      (/Peanut|Egg/.test(s.food || '') ? K.note('First time with a common allergen? Watch for a reaction for 2 hours. Hives, swelling or trouble breathing: call 911.', 'health-soft') : '') +
-      K.btn('Save', 'data-a="solidsave"');
+  A.pstep = function (v) { var p = v.split('|'), s = P.ui.sheet; s[p[0]] = Math.max(0, s[p[0]] + +p[1] * volStep()); P.render(); };
+  A.pumpsave = function () {
+    var s = P.ui.sheet, side = s.side || 'both', d = { L: side === 'R' ? 0 : s.L, R: side === 'L' ? 0 : s.R, side: side, min: s.min }; P.ui.sheet = null;
+    P.addLog('pump', s.at || P.now(), d, null, { msg: 'Pumped ' + U.vol(d.L + d.R) + (s.stash !== false ? ' · added to stash' : '') }); P.render();
   };
-  A.solidsave = function () { var s = P.ui.sheet; P.ui.sheet = null; P.addLog('solids', P.now(), { food: s.food || 'Sweet potato', reaction: s.reaction || 'Loved it' }); P.render(); };
+
+  /* ---------- Solids: food, amount, first time, reaction ---------- */
+  var FOODS = ['Banana', 'Sweet potato', 'Avocado', 'Oatmeal', 'Apple', 'Pear', 'Carrot', 'Peas', 'Yogurt', 'Rice cereal', 'Chicken', 'Peanut', 'Egg', 'Fish', 'Wheat'];
+  var ALLERGEN = { Peanut: 1, Egg: 1, Fish: 1, Wheat: 1, Yogurt: 1 };
+  SH.solids = function (s) {
+    var b = P.baby(), young = F.months(b.birth) < 6, tried = {}; P.logs(0, Infinity, 'solids').forEach(function (l) { tried[l.d.food] = 1; });
+    var food = s.food || 'Sweet potato', custom = s.food === '__custom', first = custom ? true : !tried[food];
+    var hr = new Date(s.at || P.now()).getHours(), meal = s.meal || (hr < 10 ? 'Breakfast' : hr < 14 ? 'Lunch' : hr < 17 ? 'Snack' : 'Dinner');
+    return K.sheetH('Solids', 'Track new foods and how they went.') + (young ? K.note('Most babies start solids around 6 months. Ask your pediatrician when ' + esc(b.name) + ' is ready.', 'feeding-soft') : '') +
+      '<div class="fld"><label>Meal</label>' + K.seg('__s.meal', ['Breakfast', 'Lunch', 'Dinner', 'Snack'], meal, 'sm') + '</div>' +
+      '<div class="fld"><label>Food</label><div class="pillscroll">' + K.pills('__s.food', FOODS.map(function (f) { return [f, f + (tried[f] ? '' : ' <i class="newdot" title="New">new</i>')]; }).concat([['__custom', ic('plus') + ' Other']]), s.food || 'Sweet potato') + '</div></div>' +
+      (custom ? '<div class="fld"><label for="cf">Food name</label><input id="cf" class="inp" data-in="__food" placeholder="e.g. mango" value="' + esc(P.st.__food || '') + '"></div>' : '') +
+      '<div class="fld"><label>How much</label>' + K.seg('__s.amt', ['A taste', 'Some', 'Most', 'All of it'], s.amt || 'Some', 'sm') + '</div>' +
+      '<div class="fld"><label>How did it go?</label>' + K.seg('__s.reaction', ['Loved it', 'Okay', 'Not a fan'], s.reaction || 'Loved it') + '</div>' +
+      (first ? '<p class="sub" style="margin:0 0 var(--space-3)">' + ic('star').replace('<svg', '<svg style="width:14px;height:14px;vertical-align:-2px;color:var(--milestone)"') + ' First time with this food — it goes to the Firsts list.</p>' : '') +
+      (ALLERGEN[food] && first ? K.note('First time with a common allergen? Watch for a reaction for 2 hours. Hives, swelling or trouble breathing: call 911.', 'health-soft') : '') +
+      K.timeAdj('Time', 'at', s.at || P.now()) + K.btn('Save', 'data-a="solidsave"');
+  };
+  A.solidsave = function () {
+    var s = P.ui.sheet, food = s.food === '__custom' ? (P.st.__food || '').trim() : (s.food || 'Sweet potato');
+    if (!food) { P.toast('Type the food first'); P.render(); return; }
+    var tried = P.logs(0, Infinity, 'solids').some(function (l) { return l.d.food === food; }), t = s.at || P.now(), hr = new Date(t).getHours();
+    var meal = s.meal || (hr < 10 ? 'Breakfast' : hr < 14 ? 'Lunch' : hr < 17 ? 'Snack' : 'Dinner');
+    delete P.st.__food; P.ui.sheet = null;
+    P.addLog('solids', t, { food: food, meal: meal, amt: s.amt || 'Some', reaction: s.reaction || 'Loved it', first: !tried }, null, { msg: esc(food) + ' saved' + (!tried ? ' · a first!' : '') }); P.render();
+  };
 
   /* ---------- Temperature ---------- */
   SH.temp = function (s) {
@@ -302,7 +396,7 @@
       K.btn('Done', 'data-a="closesheet"', 'ab-btn-secondary') + '<div class="center" style="margin-top:var(--space-2)"><button class="linkbtn danger" data-a="dellog" data-v="' + l.id + '">Delete</button></div>' +
       '<p class="fine">Everyone in the Care Circle sees changes right away. Edits are kept in the activity log.</p>';
   };
-  var NOTE_HINT = { breast: 'Latched well, fussy on the left…', bottle: 'Took it slowly, burped twice…', sleep: 'Fell asleep on her own…', diaper: 'Looked a bit green, some redness…', pump: 'Lower than usual this morning…', solids: 'First time, made a face…', temp: 'After the vaccines…', med: 'Given with a feed…', activity: 'Lifted her head for 10 seconds…' };
+  var NOTE_HINT = { breast: 'Latched well, fussy on the left…', bottle: 'Took it slowly, burped twice…', tube: 'Tolerated well, vented once…', sleep: 'Fell asleep on her own…', diaper: 'Looked a bit green, some redness…', pump: 'Lower than usual this morning…', solids: 'First time, made a face…', temp: 'After the vaccines…', med: 'Given with a feed…', activity: 'Lifted her head for 10 seconds…' };
   var prevInput = P.onInput;
   P.onInput = function (p, v, el) {
     if (p === '__lognote') { var l = P.st.logs.filter(function (x) { return x.id === el.getAttribute('data-lid'); })[0]; if (l) { l.d.note = v; delete P.st.__lognote; P.save(); } return; }

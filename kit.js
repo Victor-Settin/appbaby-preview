@@ -52,9 +52,9 @@
   /* "Started N min ago": a timer can start in the past and keep running. path = sheet field (minutes ago). */
   K.ago = function (label, path, cur) {
     cur = +cur || 0;
-    var at = P.now() - cur * P.MIN, preset = [0, 5, 10, 15, 30, 45].indexOf(cur) >= 0;
-    return '<div class="fld ago"><label>' + label + ' <b class="num">' + (cur ? cur + ' min ago · ' + P.F.time(at) : 'now') + '</b></label><div class="agos">' +
-      [[0, 'Now'], [5, '5 min'], [10, '10'], [15, '15'], [30, '30'], [45, '45']].map(function (x) { return '<button class="ag' + (cur === x[0] ? ' on' : '') + '" data-a="set" data-v="__s.' + path + '=' + x[0] + '">' + x[1] + '</button>'; }).join('') +
+    var at = P.now() - cur * P.MIN, preset = [0, 5, 10, 15, 30].indexOf(cur) >= 0;
+    return '<div class="fld ago"><label>' + label + ' <b class="num">' + (cur ? cur + ' min ago · ' + P.F.time(at) : 'now') + '</b>' + (cur ? '' : ' <span class="opt">· or minutes ago</span>') + '</label><div class="agos">' +
+      [[0, 'Now'], [5, '5'], [10, '10'], [15, '15'], [30, '30']].map(function (x) { return '<button class="ag' + (cur === x[0] ? ' on' : '') + '" data-a="set" data-v="__s.' + path + '=' + x[0] + '">' + x[1] + '</button>'; }).join('') +
       '<label class="ag' + (preset ? '' : ' on') + '">' + (preset ? 'Earlier' : P.F.time(at)) + '<input type="time" aria-label="Pick the start time" data-change="agopick" data-v="' + path + '"></label></div></div>';
   };
   P.A.agopick = function (val, el) {
