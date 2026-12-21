@@ -649,3 +649,23 @@ svg.chart text { font: 500 11px var(--font-sans); fill: var(--ink-tertiary); }
 #app .camv .snd i { width: 3px; background: #fff; opacity: .7; border-radius: 2px; }
 #app .camm .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-3); }
 #app .filebtn { width: 100%; box-sizing: border-box; }
+
+/* Doctor visits */
+#app .vcard .t small { font: 600 12px/16px var(--font-sans); color: var(--sleep); }
+#app .vcard.up { background: var(--sleep-soft); }
+#app .vcard .vwho { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); font: 500 13px/18px var(--font-sans); color: var(--ink-secondary); }
+#app .vcard .vwho svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; }
+#app .vcard .vrem { display: inline-flex; align-items: center; color: var(--ink-tertiary); }
+#app .vhead { display: flex; align-items: center; gap: var(--space-3); }
+#app .kpis.k3.vk { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+#app .kpis.k3.vk > div { padding: var(--space-3) var(--space-2); text-align: center; }
+#app .kpis.k3.vk b { font-size: 16px; line-height: 22px; }
+#app .vadd { display: flex; align-items: center; gap: var(--space-2); width: 100%; border: 1.5px dashed var(--surface-3); background: transparent; color: var(--brand); font: 600 15px/20px var(--font-sans); cursor: pointer; min-height: 52px; text-align: left; }
+#app .vadd svg { width: 18px; height: 18px; }
+#app .vsaid { font: 400 15px/23px var(--font-sans); border-left: 3px solid var(--health); }
+#app .vqa b { display: block; font: 600 15px/20px var(--font-sans); margin-bottom: var(--space-2); }
+#app .vqa textarea, #app .sheet textarea.inp { resize: vertical; min-height: 48px; font-family: inherit; padding-top: var(--space-3); }
+#app .vq { font: 400 14px/22px var(--font-sans); }
+#app .vsec { border-top: 1px solid var(--surface-3); margin-top: var(--space-2); padding-top: var(--space-4); }
+#app .hint { font: 400 12px/17px var(--font-sans); color: var(--ink-tertiary); margin: var(--space-2) 0 0; }
+#app .vqa textarea { font-size: 15px; line-height: 21px; }

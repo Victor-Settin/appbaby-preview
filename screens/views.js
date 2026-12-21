@@ -231,6 +231,7 @@
       rows = [['Date', 'Time', 'Kind', 'Item', 'Details', 'Note', 'Logged by']];
       var vx = P.kid(b.id).vax || {}, vd = P.kid(b.id).vaxd || {};
       (P.VAX || []).forEach(function (g) { g.list.forEach(function (v) { if (vx[v[0]]) rows.push([F.date(vx[v[0]]), '', 'Vaccine', v[1], [vd[v[0]] && vd[v[0]].clinic, vd[v[0]] && vd[v[0]].lot ? 'lot ' + vd[v[0]].lot : '', vd[v[0]] && vd[v[0]].react && vd[v[0]].react !== 'None' ? vd[v[0]].react : ''].filter(Boolean).join(' · '), '', '']); }); });
+      (P.kid(b.id).visits || []).filter(function (v) { return v.status === 'done'; }).sort(function (a, c) { return a.t - c.t; }).forEach(function (v) { rows.push([F.date(v.t), F.time(v.t), 'Doctor visit', P.visitTitle(v), [v.doctor, v.clinic, v.who && v.who.length ? 'with ' + v.who.join(' & ') : ''].filter(Boolean).join(' · '), v.said || '', v.by || '']); });
       P.logs(0, Infinity, null, b.id).filter(function (l) { return l.type === 'med' || l.type === 'temp'; }).forEach(function (l) { rows.push([F.date(l.t), F.time(l.t), l.type === 'med' ? 'Dose given' : 'Temperature', P.title(l), P.detail(l), (l.d && l.d.note) || '', l.by]); });
       return rows;
     }

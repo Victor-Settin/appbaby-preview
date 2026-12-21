@@ -121,14 +121,14 @@
     render: function () {
       var st = P.st;
       if (st.fam && P.kids().length > 1) return P.familyHealth();
-      var b = P.baby(), g = st.growth[st.growth.length - 1], nv = nextVax(), vis = nextVisit(), pc = P.growthPct();
+      var b = P.baby(), g = st.growth[st.growth.length - 1], nv = nextVax(), vis = P.nextVisit(), pc = P.growthPct();
       var lastT = P.last('temp'), lastMed = P.last('med');
       function row(go, cat, icn, t, s, right) { return '<button class="card" data-go="' + go + '"><span class="card-h">' + K.cat(cat, icn) + '<span class="t"><b>' + t + '</b><span>' + s + '</span></span>' + (right || '') + '<span style="width:18px;color:var(--ink-tertiary)">' + ic('chevron') + '</span></span></button>'; }
       return '<div class="body tabbed"><div class="today-top"><div><h1 class="d">Health</h1><p class="sub">' + esc(b.name) + ' · ' + F.age(b.birth) + '</p></div><button class="avbtn" data-go="' + (P.kids().length > 1 ? 'kid' : 'more') + '" aria-label="' + esc(b.name) + '’s profile" style="' + (b.photo ? 'background-image:url(' + b.photo + ')' : 'background-color:var(--' + P.kidColor(b) + '-soft)') + '">' + (b.photo ? '' : esc(b.name.charAt(0))) + '</button></div>' + K.kidbar() +
         row('growth', 'growth', 'growth', 'Growth', g ? U.w(g.g) + ' · ' + U.len(g.cm) + ' · ' + F.short(g.t) : 'Add the first measurement', pc ? '<span class="badge ok">' + ord(pc) + ' pct</span>' : '') + (P.kids().length > 1 ? row('compare', 'growth', 'chart', 'Compare with siblings', 'Growth by age, side by side') : '') +
         row('vaccines', 'health', 'syringe', 'Vaccines', nv ? (vaxDue(nv) - P.now() < 60 * DAY ? nv.label + ' shots · due ' + F.short(vaxDue(nv)) : 'Up to date · next at ' + nv.label) : 'All caught up', nv && vaxDue(nv) - P.now() < 21 * DAY ? '<span class="badge warn">' + (vaxDue(nv) < P.now() ? 'Due' : 'Due soon') + '</span>' : '') +
         row('meds', 'health', 'pill', 'Medicines & vitamins', lastMed ? esc(lastMed.d.name) + ' · ' + F.ago(lastMed.t) : st.meds.length + ' saved') +
-        row('appt', 'sleep', 'steth', 'Appointments', vis ? vis.label + ' · ' + F.long(vis.t).split(', ').slice(1).join(' ') : 'None scheduled') +
+        row('appt', 'sleep', 'steth', 'Doctor visits', vis ? vis.label + ' · ' + F.long(vis.t).split(', ').slice(1).join(' ') : 'None scheduled') +
         row('temps', 'health', 'thermo', 'Temperature & symptoms', lastT ? U.temp(lastT.d.c) + ' · ' + esc(lastT.d.how || '') + ' · ' + F.ago(lastT.t) : 'Log a temperature') +
         row('report', 'brand', 'note', 'Doctor report', 'One page for the next visit', st.plus ? '' : '<span class="plus-tag">Plus</span>') +
         (P.tracking(b) === 'baby' ? '<div class="over">For you</div>' + row('recovery', 'feeding', 'heart', 'Your recovery', 'Mood check-in and 6-week visit checklist') : '') +
@@ -295,19 +295,6 @@
     }
   };
 
-  S.appt = {
-    group: 'Health', name: 'Appointments',
-    note: 'Well-child visits follow the AAP Bright Futures schedule. A running list of questions means nothing is forgotten in the exam room; the doctor report goes with it.',
-    try: ['Add a question, tick one off.'],
-    render: function () {
-      var st = P.st, v = nextVisit(), b = P.baby();
-      return '<div class="body">' + K.nav({ title: 'Appointments' }) +
-        (v ? '<div class="card" style="background:var(--sleep-soft)"><span style="font:600 13px/18px var(--font-sans);color:var(--sleep)">Next visit</span><h2 class="t2" style="margin:var(--space-2) 0 var(--space-1)">' + v.label + '</h2><p class="sub" style="margin:0 0 var(--space-4)">' + F.long(v.t) + ' · ' + F.time(v.t) + ' · Dr. Patel</p><div style="display:flex;gap:var(--space-3)"><button class="ab-btn ab-btn-primary sm" data-go="report">Doctor report</button><button class="ab-btn ab-btn-secondary sm" data-a="toast" data-v="Added to your calendar">Add to calendar</button></div></div>' : '') +
-        '<div class="over">Questions to ask</div><div class="ab-list">' + st.questions.map(function (q, i) { return '<button class="mst' + (q.done ? ' on' : '') + '" data-a="qtoggle" data-v="' + i + '"><span class="ck">' + (q.done ? ic('check') : '') + '</span><span style="' + (q.done ? 'text-decoration:line-through;color:var(--ink-tertiary)' : '') + '">' + esc(q.t) + '</span></button>'; }).join('') +
-        '<div style="display:flex;gap:var(--space-3);padding:var(--space-3) var(--space-4)"><input class="inp" style="min-height:44px" data-in="__q" placeholder="Add a question" value="' + esc(st.__q || '') + '"><button class="icb" data-a="qadd" aria-label="Add question" style="background:var(--brand);color:var(--on-brand)">' + ic('plus') + '</button></div></div>' +
-        '<div class="over">Past visits</div>' + K.list([K.li({ icon: 'steth', cat: 'sleep', title: '2-month checkup', sub: F.date(b.birth + 63 * DAY) + ' · 5 shots · weight on her curve' }), K.li({ icon: 'steth', cat: 'sleep', title: '1-month checkup', sub: F.date(b.birth + 33 * DAY) + ' · Hep B dose 2' })]) + '</div>';
-    }
-  };
   A.qtoggle = function (v) { var q = P.st.questions[+v]; q.done = !q.done; P.render(); };
   A.qadd = function () { var t = (P.st.__q || '').trim(); if (!t) return; P.st.questions.push({ t: t, done: false }); P.st.__q = ''; P.render(); };
 
@@ -325,6 +312,7 @@
         '<div style="font:600 11px/16px var(--font-sans);color:#5B6072;margin:10px 0 2px">Last 14 days · daily averages</div>' + r('Feeds', a(function (d) { return d.feeds; }).toFixed(1) + ' a day') + r('Bottles', U.vol(a(function (d) { return d.ml; })) + ' a day') + r('Sleep', F.dur(a(function (d) { return d.sleep; })) + ' a day') + r('Wet / dirty diapers', a(function (d) { return d.wet; }).toFixed(1) + ' / ' + a(function (d) { return d.dirty; }).toFixed(1)) +
         '<div style="font:600 11px/16px var(--font-sans);color:#5B6072;margin:14px 0 2px">Growth</div>' + (g ? r('Weight', U.w(g.g) + ' · ' + ord(pc) + ' pct') + r('Length', U.len(g.cm)) : r('Weight', '—')) +
         '<div style="font:600 11px/16px var(--font-sans);color:#5B6072;margin:14px 0 2px">Health</div>' + r('Vaccines recorded', given) + r('Medicine doses logged', meds) +
+        (function () { var lc = (st.visits || []).filter(function (v) { return v.status === 'done' && v.type === 'checkup'; }).sort(function (a, c) { return c.t - a.t; })[0], since = (st.visits || []).filter(function (v) { return v.status === 'done' && v.type !== 'checkup' && (!lc || v.t > lc.t); }).sort(function (a, c) { return a.t - c.t; }); return since.length ? '<div style="font:600 11px/16px var(--font-sans);color:#5B6072;margin:14px 0 2px">Visits since the last checkup</div>' + since.map(function (v) { return r(F.short(v.t) + ' · ' + P.visitTitle(v), esc(v.doctor || '')) + (v.said ? '<div style="font:400 12px/17px var(--font-sans);color:#5B6072;padding:4px 0 6px">' + esc(v.said) + '</div>' : ''); }).join('') : ''; })() +
         '<div style="font:600 11px/16px var(--font-sans);color:#5B6072;margin:14px 0 6px">Questions from the family</div>' + st.questions.filter(function (q) { return !q.done; }).map(function (q) { return '<div style="font:400 13px/19px var(--font-sans)">• ' + esc(q.t) + '</div>'; }).join('') +
         '<div style="font-size:10px;color:#868CA3;margin-top:14px">Logged by parents and caregivers. Not a medical record.</div></div>' +
         K.btn(ic('share') + ' Share PDF' + (st.plus ? '' : ' · Plus'), 'data-a="sharepdf"') + '<div style="height:var(--space-3)"></div>' + K.btn(ic('link') + ' Send a read-only link instead', 'data-a="clinlink"', 'ab-btn-secondary') +

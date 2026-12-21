@@ -144,7 +144,7 @@
   A.cancelsleep = function () { P.st.timers.sleep = null; P.ui.toast = null; P.render(); };
 
   /* ---------- Log sheet (all categories) ---------- */
-  var GRID = [['breast', 'Breast'], ['bottle', 'Bottle'], ['pump', 'Pump'], ['solids', 'Solids'], ['tube', 'Tube'], ['sleep', 'Sleep'], ['diaper', 'Diaper'], ['activity', 'Routine'], ['note', 'Note'], ['growth', 'Growth'], ['temp', 'Temp'], ['med', 'Medicine'], ['milestone', 'First']];
+  var GRID = [['breast', 'Breast'], ['bottle', 'Bottle'], ['pump', 'Pump'], ['solids', 'Solids'], ['tube', 'Tube'], ['sleep', 'Sleep'], ['diaper', 'Diaper'], ['activity', 'Routine'], ['note', 'Note'], ['growth', 'Growth'], ['temp', 'Temp'], ['med', 'Medicine'], ['visit', 'Doctor visit'], ['milestone', 'First']];
   SH.log = function () {
     var b = P.baby();
     return K.sheetH(P.kids().length > 1 ? 'Log something' : 'Log for ' + esc(b.name), 'Everything saves on this phone first, then syncs.') + '<div class="lgrid">' + GRID.filter(function (g) { return (P.pref ? P.pref('hiddenKinds', []) : []).indexOf(g[0]) < 0; }).map(function (g) { return '<button class="lt" data-a="pick" data-v="' + g[0] + '">' + K.cat(T[g[0]].cat, T[g[0]].icon) + g[1] + '</button>'; }).join('') + '</div>' +

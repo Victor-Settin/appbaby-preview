@@ -118,7 +118,8 @@
     med: { cat: 'health', icon: 'pill', label: 'Medicine', perm: 'health' },
     activity: { cat: 'activity', icon: 'sun', label: 'Activity', perm: 'activities' },
     note: { cat: 'note', icon: 'note', label: 'Note', perm: 'journal' },
-    milestone: { cat: 'milestone', icon: 'star', label: 'Milestone', perm: 'journal' }
+    milestone: { cat: 'milestone', icon: 'star', label: 'Milestone', perm: 'journal' },
+    visit: { cat: 'health', icon: 'steth', label: 'Doctor visit', perm: 'health' }
   };
   function title(l) {
     var d = l.d || {};
@@ -136,6 +137,7 @@
       case 'note': return 'Note';
       case 'milestone': return esc(d.name);
       case 'growth': return 'Measured · ' + U.w(d.g);
+      case 'visit': return P.visitTitle ? P.visitTitle(d) : 'Doctor visit';
     }
     return T[l.type].label;
   }
@@ -165,6 +167,7 @@
     if (l.type === 'pump') out.push((d.side === 'L' ? 'Left only' : d.side === 'R' ? 'Right only' : 'Left ' + U.vol(d.L || 0) + ' · Right ' + U.vol(d.R || 0)) + (d.min ? ' · ' + d.min + ' min' : ''));
     if (l.type === 'solids') { if (d.amt) out.push(d.amt); if (d.reaction) out.push(d.reaction); if (d.first) out.push('First time'); }
     if (l.type === 'med') out.push('Given' + (d.amt != null && P.medAmt ? ' · ' + P.medAmt(d.amt, d.unit) : '') + (d.kind && d.kind !== 'medicine' ? ' · ' + d.kind : ''));
+    if (l.type === 'visit' && P.visitDetail) out.push(P.visitDetail(d));
     if (l.type === 'temp') { out.push(esc(d.how || '') + (P.isFever && P.isFever(d) ? ' · fever range' : '')); if (d.sy && d.sy.length) out.push(d.sy.map(esc).join(', ')); }
     if (l.type === 'note') out.push(esc(d.text));
     if (l.by && l.by !== P.st.user.name) out.push('by ' + esc(l.by));
@@ -232,6 +235,15 @@
       { id: 'f2', key: 'smile', name: 'First smile', t: birth + 44 * DAY + 6.6 * P.HR, note: 'At 6:40 in the morning, right at me.', who: ['Sarah'], photos: [], by: 'Sarah' },
       { id: 'f3', key: 'laugh', name: 'First laugh', t: birth + 99 * DAY + 17 * P.HR, note: 'Dan did the sneeze thing again.', who: ['Sarah', 'Dan', 'Grandma Rose'], photos: [], by: 'Sarah' }
     ];
+    var vt = function (dd, h, m) { return at(mid(birth + dd * DAY), h, m); }, sick = at(mid(now()) - 6 * DAY, 10, 40);
+    st.visits = [
+      { id: 'v1', status: 'done', type: 'checkup', t: vt(33, 9, 30), doctor: 'Dr. Patel', clinic: 'Sunny Kids Pediatrics', who: ['Sarah'], reasons: [], reason: '1-month checkup', growthId: 'g1', vax: ['hepb2'], meds: [], said: 'Growing well, feeding is going fine. Start vitamin D drops every day.', qa: [{ t: 'How much tummy time?', a: 'A few minutes, several times a day, building up.' }], photos: [], by: 'Sarah' },
+      { id: 'v2', status: 'done', type: 'checkup', t: vt(63, 9, 30), doctor: 'Dr. Patel', clinic: 'Sunny Kids Pediatrics', who: ['Sarah', 'Dan'], reasons: [], reason: '2-month checkup', growthId: 'g2', vax: ['dtap1', 'hib1', 'ipv1', 'pcv1', 'rv1'], meds: [], said: 'On her curve. Shots today — she may be fussy or sleepy for a day.', qa: [], photos: [], by: 'Dan' },
+      { id: 'v3', status: 'done', type: 'sick', t: sick, doctor: 'Dr. Kim', clinic: 'Sunny Kids Pediatrics', who: ['Dan'], reasons: ['cold', 'cough'], reason: 'Stuffy nose for 3 days, cough at night', vax: [], meds: [], said: 'A cold. Saline drops and gentle suction before feeds, a cool-mist humidifier. Call back if she has a fever, breathes fast or feeds less.', qa: [{ t: 'Can she still go to Grandma’s?', a: 'Yes, with hand washing.' }], follow: null, photos: [], by: 'Dan' },
+      { id: 'v4', status: 'planned', type: 'checkup', t: at(birth + 122 * DAY, 9, 30), doctor: 'Dr. Patel', clinic: 'Sunny Kids Pediatrics', who: ['Sarah', 'Dan'], reasons: [], reason: '4-month checkup', remind: true, photos: [], qa: [], by: 'Sarah' }
+    ];
+    st.visits.forEach(function (v) { if (v.status === 'done') st.logs.push({ id: 'lv' + v.id, b: 'b1', type: 'visit', t: v.t, end: null, d: { visitId: v.id, type: v.type, reason: v.reason, reasons: v.reasons, doctor: v.doctor, who: v.who }, by: v.by }); });
+    st.logs.sort(function (a, c) { return a.t - c.t; });
     st.memories = [
       { id: 'me1', t: birth + 99 * DAY, title: 'First real laugh', text: 'Dan did the sneeze thing again. She lost it.', by: 'Sarah', art: 2, likes: ['Grandma Rose', 'Dan'] },
       { id: 'me2', t: birth + 91 * DAY, title: 'Month 3', text: 'Three months of you.', by: 'Sarah', art: 1, month: 3, likes: ['Grandma Rose'] },
@@ -252,7 +264,7 @@
       logs: [], growth: [], vax: {}, vaxd: {}, vaxCard: { photos: [] }, miles: {}, firsts: [], memories: [],
       timers: { sleep: null, feed: null, tummy: null },
       meds: [{ id: 'm1', name: 'Vitamin D drops', kind: 'vitamin', amt: 1, unit: 'ml', sched: 'daily', how: 'Once a day, as the pediatrician said', remind: '9:00 AM', daily: true }, { id: 'm3', name: 'Probiotic drops', kind: 'probiotic', amt: 5, unit: 'drops', sched: 'daily', how: 'With the morning feed', remind: '8:00 AM', daily: true }, { id: 'm2', name: 'Infant acetaminophen', kind: 'medicine', unit: 'ml', sched: 'asneeded', how: 'Only when needed — ask your pediatrician first', remind: null, daily: false }],
-      questions: [{ t: 'Is it time to start a bedtime routine?', done: false }, { t: 'Rolling over — what to expect', done: false }],
+      questions: [{ t: 'Is it time to start a bedtime routine?', done: false }, { t: 'Rolling over — what to expect', done: false }], visits: [],
       circle: [
         { id: 'u1', name: 'Sarah', role: 'Mom', kind: 'owner', color: 'feeding-soft', you: true, online: true },
         { id: 'u2', name: 'Dan', role: 'Dad', kind: 'parent', color: 'sleep-soft', online: true, note: 'logged 20m ago' },
@@ -314,8 +326,8 @@
      Logs carry their child id. Each child's other records (growth, vaccines, milestones,
      memories, medicines, questions, running timers) live in P.st while that child is shown,
      and in P.st.per[childId] otherwise — so every single-child screen works unchanged. */
-  var PER = ['growth', 'vax', 'vaxd', 'vaxCard', 'miles', 'firsts', 'memories', 'timers', 'meds', 'questions'];
-  function blankKid() { return { growth: [], vax: {}, vaxd: {}, vaxCard: { photos: [] }, miles: {}, firsts: [], memories: [], timers: { sleep: null, feed: null, tummy: null }, meds: [], questions: [] }; }
+  var PER = ['growth', 'vax', 'vaxd', 'vaxCard', 'miles', 'firsts', 'memories', 'timers', 'meds', 'questions', 'visits'];
+  function blankKid() { return { growth: [], vax: {}, vaxd: {}, vaxCard: { photos: [] }, miles: {}, firsts: [], memories: [], timers: { sleep: null, feed: null, tummy: null }, meds: [], questions: [], visits: [] }; }
   P.blankKid = blankKid; P.PER = PER;
   P.kid = function (bid) {
     var st = P.st;
