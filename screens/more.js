@@ -17,7 +17,7 @@
         (ks.length > 1 ? K.list([K.li({ icon: 'chart', cat: 'growth', title: 'Compare children', sub: 'Sleep, feeds, diapers, growth by age', attr: 'data-go="compare"' })]) : '') +
         (arch.length ? '<div class="over">Archived</div>' + K.list(arch.map(function (b) { return K.li({ av: K.kidAv(b, 40, 'opacity:.6'), title: esc(b.name), sub: 'Records kept', right: '<button class="linkbtn" style="padding:0" data-a="unarchive" data-v="' + b.id + '">Restore</button>' }); })) : '') +
         K.list([K.li({ icon: 'users', cat: 'feeding', title: 'Care Circle', sub: st.circle.length + ' people · ' + st.invites.length + ' pending', attr: 'data-go="circle"' }), K.li({ icon: 'sparkle', cat: 'brand', title: NAME + ' Plus', sub: st.plus ? 'Active · thank you' : 'Smart forecast, reports, Ask', attr: 'data-go="paywall"' }), K.li({ icon: 'chat', cat: 'sleep', title: 'Ask', sub: 'Questions about ' + (ks.length > 1 ? 'your children' : esc(P.baby().name)) + '’s logs', attr: 'data-go="ask"' })]) +
-        K.list([K.li({ icon: 'gear', cat: 'note', title: 'Settings', attr: 'data-go="settings"' }), K.li({ icon: 'info', cat: 'note', title: 'Help & feedback', attr: 'data-a="toast" data-v="Help center opens here"' })]) +
+        K.list([K.li({ icon: 'book', cat: 'milestone', title: 'Learn', sub: 'Short articles for ' + esc(P.baby().name) + '’s age', attr: 'data-go="learn"' }), K.li({ icon: 'camera', cat: 'sleep', title: 'Baby camera', sub: 'Coming later · see the idea', attr: 'data-go="camera"' })]) + K.list([K.li({ icon: 'gear', cat: 'note', title: 'Settings', attr: 'data-go="settings"' }), K.li({ icon: 'info', cat: 'note', title: 'Help & feedback', attr: 'data-a="toast" data-v="Help center opens here"' })]) +
         '<p class="fine">Signed in as ' + esc(st.user.name) + ' · ' + esc(st.user.email) + '</p></div>';
     }
   };
@@ -63,7 +63,7 @@
         K.btn('Delete account', 'data-a="delacct"', 'ab-btn-destructive') + '<p class="fine">Version 0.1 · prototype</p></div>';
     }
   };
-  A.export = function () { P.toast('Export started — a download link goes to ' + esc(P.st.user.email) + ' (prototype: nothing is sent)'); P.render(); };
+  A.export = function () { P.go('export'); };
   A.delacct = function () { P.dialog({ title: 'Delete your account?', text: 'This erases ' + esc(P.baby().name) + '’s logs, photos and your Care Circle for everyone, after 30 days. You can export first. This can’t be undone after 30 days.', ok: 'Delete', danger: true, onOk: function () { P.toast('Prototype: nothing was deleted'); } }); };
 
   /* ---------- Paywall ---------- */

@@ -299,7 +299,7 @@
     var today = function (b) { return P.weekStats(1, 0, b.id)[0]; };
     var yday = function (b) { return P.weekStats(1, 1, b.id)[0]; };
     var t = ks.map(function (b) { return { b: b, d: yday(b) }; }), most = t.slice().sort(function (a, c) { return c.d.sleep - a.d.sleep; })[0];
-    return '<div class="body tabbed"><div class="today-top"><div><h1 class="d">Insights</h1><p class="sub">Everyone · yesterday</p></div></div>' + K.kidbar() +
+    return '<div class="body tabbed"><div class="today-top"><div><h1 class="d">Insights</h1><p class="sub">Everyone · yesterday</p></div></div>' + K.kidbar() + (P.viewLinks ? P.viewLinks() : '') +
       (most ? '<div class="card" style="background:var(--sleep-soft)"><span style="font:600 13px/18px var(--font-sans);color:var(--sleep)">Yesterday</span><h2 class="t2" style="margin:var(--space-2) 0 0;font-size:22px;line-height:28px">' + esc(most.b.name) + ' slept the most: ' + F.dur(most.d.sleep) + '</h2></div>' : '') +
       '<div class="card"><div class="card-h"><span class="t"><b>Sleep</b><span>Yesterday, night + naps</span></span></div>' + hbars(ks, function (b) { return yday(b).sleep; }, F.dur) + '</div>' +
       '<div class="card"><div class="card-h"><span class="t"><b>Feeds & meals</b><span>Yesterday</span></span></div>' + hbars(ks, function (b) { return yday(b).feeds; }, function (v) { return v; }) + '</div>' +

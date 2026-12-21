@@ -33,6 +33,16 @@
   function ageAt(b, t) { var m = (t - b.birth) / MO; return m < 0.25 ? 'Birth' : m < 24 ? Math.round(m) + ' mo' : (Math.round(m / 6) / 2) + ' yr'; }
   P.growthPct = function (bid) { var b = P.baby(bid), gs = P.kid(b.id).growth, g = gs[gs.length - 1]; return g ? pct(b.sex, 'w', gAge(b, g.t), g.g / 1000) : null; };
   P.G = { age: gAge, ref: ref, pct: pct, atZ: atZ, val: val, show: show, ord: ord, ageAt: ageAt, refMax: refMax, MO: MO };
+  /* Projection: the child's own curve (z-score of the latest measurement) carried to the next visit.
+     Free to the next visit; Plus shows 6 months. A band, never a single number, and never adult height. */
+  function zOf(sex, kind, m, v) { var r = ref(sex, kind, m); return v >= r[1] ? (v - r[1]) / (r[2] - r[1]) * 1.88 : (v - r[1]) / (r[1] - r[0]) * 1.88; }
+  P.projection = function (b, kind) {
+    b = b || P.baby(); var gs = P.kid(b.id).growth.filter(function (g) { return val(g, kind); }), g = gs[gs.length - 1]; if (!g) return null;
+    var fromM = gAge(b, g.t); if (fromM > refMax(kind)) return null;
+    var nv = nextVisit(b.id), toM = P.st.plus ? Math.min(refMax(kind), fromM + 6) : nv ? gAge(b, nv.t) : fromM + 2; if (toM <= fromM) return null;
+    var z = zOf(b.sex, kind, fromM, val(g, kind)), spread = function (m) { return Math.min(.67, .1 + (m - fromM) * .09); };
+    return { fromM: fromM, toM: toM, z: z, spread: spread, v: atZ(b.sex, kind, toM, z), lo: atZ(b.sex, kind, toM, z - spread(toM)), hi: atZ(b.sex, kind, toM, z + spread(toM)), at: nv && !P.st.plus ? nv.label : 'in 6 months', t: b.birth + toM * MO + (b.early && toM < 24 ? b.early * 7 * DAY : 0) };
+  };
   P.lenLabel = function (b) { return F.months((b || P.baby()).birth) < 24 ? 'Length' : 'Height'; };
 
   /* One chart for one child (with the percentile band) or several (one line each, by age) */
@@ -49,8 +59,9 @@
     var x = function (m) { return pl + Math.min(m, win) / win * (W - pl - pr); }, y = function (v) { return pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb); };
     var stepM = win / 48, line = function (f) { var p = []; for (var m = 0; m <= win + .001; m += stepM) p.push((p.length ? 'L' : 'M') + x(m).toFixed(1) + ' ' + y(f(m)).toFixed(1)); return p.join(''); };
     var b0 = kids[0], c = function (k) { return function (m) { var r = ref(b0.sex, kind, m); return k === 1 ? r[1] : k === 0 ? r[0] : k === 2 ? r[2] : r[1] + (k === 3 ? -1 : 1) * (r[2] - r[1]) * 1.04 / 1.88; }; };
-    var f = kind === 'w' ? (U.us() ? 2.20462 : 1) : (U.us() ? 1 / 2.54 : 1);
-    var step = kind === 'w' ? (U.us() ? (win <= 24 ? 4 : win <= 72 ? 10 : 20) : (win <= 24 ? 2 : win <= 72 ? 5 : 10)) : kind === 'l' ? (U.us() ? (win <= 6 ? 2 : win <= 24 ? 4 : 10) : (win <= 6 ? 5 : win <= 24 ? 10 : 20)) : (U.us() ? 1 : 2);
+    var usU = kind === 'w' ? U.isLb() : U.isIn();
+    var f = kind === 'w' ? (usU ? 2.20462 : 1) : (usU ? 1 / 2.54 : 1);
+    var step = kind === 'w' ? (usU ? (win <= 24 ? 4 : win <= 72 ? 10 : 20) : (win <= 24 ? 2 : win <= 72 ? 5 : 10)) : kind === 'l' ? (usU ? (win <= 6 ? 2 : win <= 24 ? 4 : 10) : (win <= 6 ? 5 : win <= 24 ? 10 : 20)) : (usU ? 1 : 2);
     var yt = []; for (var dv = Math.ceil(lo * f / step) * step; dv <= hi * f; dv += step) yt.push(dv / f);
     var xt = [], xs = win <= 24 ? win / 6 : win <= 96 ? 12 : 24; for (var xm = 0; xm <= win + .001; xm += xs) xt.push(xm);
     var out = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Growth chart">' +
@@ -63,6 +74,14 @@
         [[2, '97th'], [4, '85th'], [1, '50th'], [3, '15th'], [0, '3rd']].map(function (q) { return '<text x="' + (W - pr + 4) + '" y="' + (y(c(q[0])(win)) + 4) + '">' + q[1] + '</text>'; }).join('');
     }
     out += xt.map(function (m, i) { var lab = win <= 24 ? Math.round(m) + (i === xt.length - 1 ? ' mo' : '') : Math.round(m / 12) + (i === xt.length - 1 ? ' yr' : ''); return '<text x="' + x(m) + '" y="' + (H - 6) + '" text-anchor="middle">' + lab + '</text>'; }).join('');
+    if (!multi) {
+      var pj = P.projection(b0, kind);
+      if (pj && pj.toM <= win + .01) {
+        var pts2 = [], up = [], dn = []; for (var pm = pj.fromM; pm <= pj.toM + .001; pm += Math.max(.1, (pj.toM - pj.fromM) / 12)) { pts2.push([x(pm), y(atZ(b0.sex, kind, pm, pj.z))]); up.push([x(pm), y(atZ(b0.sex, kind, pm, pj.z + pj.spread(pm)))]); dn.push([x(pm), y(atZ(b0.sex, kind, pm, pj.z - pj.spread(pm)))]); }
+        var pth = function (a) { return a.map(function (p2, i) { return (i ? 'L' : 'M') + p2[0].toFixed(1) + ' ' + p2[1].toFixed(1); }).join(''); };
+        out += '<path d="' + pth(up) + dn.reverse().map(function (p2) { return 'L' + p2[0].toFixed(1) + ' ' + p2[1].toFixed(1); }).join('') + 'Z" fill="var(--growth)" fill-opacity=".16"/><path d="' + pth(pts2) + '" fill="none" stroke="var(--growth)" stroke-width="2" stroke-dasharray="4 4"/><circle cx="' + x(pj.toM).toFixed(1) + '" cy="' + y(pj.v).toFixed(1) + '" r="4" fill="var(--surface-1)" stroke="var(--growth)" stroke-width="2"/>';
+      }
+    }
     kids.forEach(function (b) {
       var col = multi ? 'var(--' + P.kidColor(b) + ')' : 'var(--growth)';
       var pts = P.kid(b.id).growth.filter(function (g) { return val(g, kind) && gAge(b, g.t) <= win + .01; }).map(function (g) { return [x(gAge(b, g.t)), y(val(g, kind))]; });
@@ -70,7 +89,7 @@
       out += '<path d="' + pts.map(function (p2, i) { return (i ? 'L' : 'M') + p2[0].toFixed(1) + ' ' + p2[1].toFixed(1); }).join('') + '" fill="none" stroke="' + col + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' +
         pts.map(function (p2) { return '<circle cx="' + p2[0] + '" cy="' + p2[1] + '" r="' + (multi ? 3.5 : 5) + '" fill="var(--surface-1)" stroke="' + col + '" stroke-width="2.5"/>'; }).join('');
     });
-    return out + '<text x="' + pl + '" y="' + (pt + 2) + '" style="fill:var(--ink-secondary)">' + (kind === 'w' ? (U.us() ? 'lb' : 'kg') : U.us() ? 'in' : 'cm') + '</text></svg>';
+    return out + '<text x="' + pl + '" y="' + (pt + 2) + '" style="fill:var(--ink-secondary)">' + (kind === 'w' ? (usU ? 'lb' : 'kg') : usU ? 'in' : 'cm') + '</text></svg>';
   }
   P.growthChart = chart;
 
@@ -108,9 +127,9 @@
       return '<div class="body tabbed"><div class="today-top"><div><h1 class="d">Health</h1><p class="sub">' + esc(b.name) + ' · ' + F.age(b.birth) + '</p></div><button class="avbtn" data-go="' + (P.kids().length > 1 ? 'kid' : 'more') + '" aria-label="' + esc(b.name) + '’s profile" style="' + (b.photo ? 'background-image:url(' + b.photo + ')' : 'background-color:var(--' + P.kidColor(b) + '-soft)') + '">' + (b.photo ? '' : esc(b.name.charAt(0))) + '</button></div>' + K.kidbar() +
         row('growth', 'growth', 'growth', 'Growth', g ? U.w(g.g) + ' · ' + U.len(g.cm) + ' · ' + F.short(g.t) : 'Add the first measurement', pc ? '<span class="badge ok">' + ord(pc) + ' pct</span>' : '') + (P.kids().length > 1 ? row('compare', 'growth', 'chart', 'Compare with siblings', 'Growth by age, side by side') : '') +
         row('vaccines', 'health', 'syringe', 'Vaccines', nv ? (vaxDue(nv) - P.now() < 60 * DAY ? nv.label + ' shots · due ' + F.short(vaxDue(nv)) : 'Up to date · next at ' + nv.label) : 'All caught up', nv && vaxDue(nv) - P.now() < 21 * DAY ? '<span class="badge warn">' + (vaxDue(nv) < P.now() ? 'Due' : 'Due soon') + '</span>' : '') +
-        row('meds', 'health', 'pill', 'Medicines', lastMed ? esc(lastMed.d.name) + ' · ' + F.ago(lastMed.t) : st.meds.length + ' saved') +
+        row('meds', 'health', 'pill', 'Medicines & vitamins', lastMed ? esc(lastMed.d.name) + ' · ' + F.ago(lastMed.t) : st.meds.length + ' saved') +
         row('appt', 'sleep', 'steth', 'Appointments', vis ? vis.label + ' · ' + F.long(vis.t).split(', ').slice(1).join(' ') : 'None scheduled') +
-        '<button class="card" data-a="sheet" data-v="temp"><span class="card-h">' + K.cat('health', 'thermo') + '<span class="t"><b>Temperature & symptoms</b><span>' + (lastT ? U.temp(lastT.d.c) + ' · ' + F.ago(lastT.t) : 'Log a temperature') + '</span></span><span style="width:18px;color:var(--ink-tertiary)">' + ic('plus') + '</span></span></button>' +
+        row('temps', 'health', 'thermo', 'Temperature & symptoms', lastT ? U.temp(lastT.d.c) + ' · ' + esc(lastT.d.how || '') + ' · ' + F.ago(lastT.t) : 'Log a temperature') +
         row('report', 'brand', 'note', 'Doctor report', 'One page for the next visit', st.plus ? '' : '<span class="plus-tag">Plus</span>') +
         (P.tracking(b) === 'baby' ? '<div class="over">For you</div>' + row('recovery', 'feeding', 'heart', 'Your recovery', 'Mood check-in and 6-week visit checklist') : '') +
         K.safety() + '</div>' + P.tabbar('health');
@@ -120,7 +139,7 @@
   S.growth = {
     group: 'Health', name: 'Growth chart',
     note: 'WHO growth standards for 0–2 years (CDC after 2), shown in pounds and inches. The percentile is explained in plain words; what it means for the baby is the pediatrician’s call.',
-    try: ['Switch Weight / Length / Head.', 'Tap "Add measurement".', 'Switch units to Metric in Settings and come back.'],
+    try: ['Switch Weight / Length / Head: the dashed line is the projection to the next visit.', 'Tap "Add measurement".', 'Tap Export for a CSV.', 'Turn on Plus: the projection reaches 6 months.'],
     render: function () {
       var st = P.st, b = P.baby(), kind = st.gk === 'h' && F.months(P.baby().birth) > 36 ? 'w' : st.gk || 'w', gs = st.growth.slice().reverse();
       var g = st.growth[st.growth.length - 1], p = g ? pct(b.sex, kind, gAge(b, g.t), val(g, kind)) : null;
@@ -128,54 +147,153 @@
         K.seg('gk', [['w', 'Weight'], ['l', P.lenLabel(b)]].concat(F.months(b.birth) <= 36 ? [['h', 'Head']] : []), kind === 'h' && F.months(b.birth) > 36 ? 'w' : kind) +
         '<div class="card" style="margin-top:var(--space-4)">' + (g ? '<div class="card-h" style="margin-bottom:var(--space-3)"><span class="t"><span>Latest · ' + F.date(g.t) + '</span><b style="font:700 26px/32px var(--font-sans)">' + show(val(g, kind), kind) + '</b></span><span class="badge ok">' + ord(p) + ' percentile</span></div>' : '') + chart(kind) +
         '<p class="fine" style="text-align:left">' + (p ? 'Out of 100 ' + (b.sex === 'boy' ? 'boys' : b.sex === 'girl' ? 'girls' : 'babies') + ' the same age, about ' + p + ' are smaller. ' : '') + (b.early ? 'Plotted at adjusted age (born ' + b.early + ' weeks early) until age 2. ' : '') + 'Following a steady curve matters more than the number. WHO standards to age 2, CDC after · values approximate in this prototype.</p></div>' +
-        '<div class="over">Measurements</div>' + K.list(gs.map(function (x) { return K.li({ title: show(val(x, kind) || 0, kind), sub: F.date(x.t), right: '<span class="v">' + ageAt(b, x.t) + '</span>' }); })) + '</div>';
+        (function () { var pj = P.projection(b, kind); if (!pj) return ''; return '<div class="card projc"><div class="card-h"><span class="t"><b>If ' + esc(b.name) + ' keeps following ' + P.pr(b).p + ' curve</b><span>' + (kind === 'w' ? 'Weight' : kind === 'l' ? P.lenLabel(b) : 'Head') + ' ' + (P.st.plus ? 'in 6 months' : 'at the ' + pj.at) + ' · ' + F.short(pj.t) + '</span></span></div><b class="pjv">' + show(pj.lo, kind) + ' – ' + show(pj.hi, kind) + '</b><p class="fine" style="text-align:left;margin:var(--space-2) 0 0">The dashed line on the chart. Babies often move between curves, especially in the first year — that is normal. Your pediatrician reads the chart; this is not a prediction.' + (P.st.plus ? '' : ' <button class="linkbtn" data-go="paywall" style="padding:0;min-height:0">Plus shows 6 months ahead.</button>') + '</p></div>'; })() +
+        '<div class="over">Measurements<button data-go="export">Export</button></div>' + K.list(gs.map(function (x) { var v = val(x, kind), pc2 = v ? pct(b.sex, kind, gAge(b, x.t), v) : null, bmi = (x.t - b.birth) / MO >= 24 && x.cm ? (x.g / 1000) / Math.pow(x.cm / 100, 2) : null; return K.li({ title: v ? show(v, kind) : '—', sub: F.date(x.t) + (pc2 ? ' · ' + ord(pc2) + ' percentile' : '') + (bmi ? ' · BMI ' + bmi.toFixed(1) : '') + (x.where ? ' · ' + esc(x.where) : ''), right: '<span class="v">' + ageAt(b, x.t) + '</span>' }); })) + '</div>';
     }
   };
   SH.growth = function (s) {
-    var us = U.us();
+    var lb = U.isLb(), inch = U.isIn(), g = P.st.__g || {}, lu = inch ? 'in' : 'cm';
     return K.sheetH('Add measurement', 'From a checkup or your home scale.') +
-      (us ? '<div class="fld"><label>Weight</label><div class="inrow"><input class="inp" inputmode="numeric" data-in="__g.lb" placeholder="lb" value="' + esc((P.st.__g || {}).lb || '') + '"><input class="inp" inputmode="decimal" data-in="__g.oz" placeholder="oz" value="' + esc((P.st.__g || {}).oz || '') + '"></div></div><div class="inrow"><div class="fld"><label>Length (in)</label><input class="inp" inputmode="decimal" data-in="__g.len" placeholder="24.0" value="' + esc((P.st.__g || {}).len || '') + '"></div><div class="fld"><label>Head (in)</label><input class="inp" inputmode="decimal" data-in="__g.head" placeholder="16.0" value="' + esc((P.st.__g || {}).head || '') + '"></div></div>'
-        : '<div class="fld"><label>Weight (kg)</label><input class="inp" inputmode="decimal" data-in="__g.kg" placeholder="6.1"></div><div class="inrow"><div class="fld"><label>Length (cm)</label><input class="inp" inputmode="decimal" data-in="__g.len" placeholder="61.0"></div><div class="fld"><label>Head (cm)</label><input class="inp" inputmode="decimal" data-in="__g.head" placeholder="40.5"></div></div>') +
+      (lb ? '<div class="fld"><label>Weight</label><div class="inrow"><input class="inp" inputmode="numeric" data-in="__g.lb" placeholder="lb" aria-label="Pounds" value="' + esc(g.lb || '') + '"><input class="inp" inputmode="decimal" data-in="__g.oz" placeholder="oz" aria-label="Ounces" value="' + esc(g.oz || '') + '"></div></div>'
+        : '<div class="fld"><label for="gkg">Weight (kg)</label><input id="gkg" class="inp" inputmode="decimal" data-in="__g.kg" placeholder="6.1" value="' + esc(g.kg || '') + '"></div>') +
+      '<div class="inrow"><div class="fld"><label for="glen">' + P.lenLabel() + ' (' + lu + ')</label><input id="glen" class="inp" inputmode="decimal" data-in="__g.len" placeholder="' + (inch ? '24.0' : '61.0') + '" value="' + esc(g.len || '') + '"></div><div class="fld"><label for="ghd">Head (' + lu + ')</label><input id="ghd" class="inp" inputmode="decimal" data-in="__g.head" placeholder="' + (inch ? '16.0' : '40.5') + '" value="' + esc(g.head || '') + '"></div></div>' +
+      '<div class="inrow"><div class="fld"><label for="gd">Date</label><input id="gd" type="date" class="inp" data-in="__g.date" value="' + esc((P.st.__g || {}).date || new Date(P.now()).toISOString().slice(0, 10)) + '" max="' + new Date(P.now()).toISOString().slice(0, 10) + '"></div><div class="fld"><label>Where</label>' + K.seg('__s.where', ['Checkup', 'Home'], s.where || 'Checkup', 'sm') + '</div></div>' +
       K.btn('Save', 'data-a="growthsave"');
   };
   A.growthsave = function () {
-    var v = P.st.__g || {}, us = U.us(), g = us ? ((+v.lb || 0) * 453.592 + (+v.oz || 0) * 28.3495) : (+v.kg || 0) * 1000;
+    var v = P.st.__g || {}, us = U.isIn(), g = U.isLb() ? ((+v.lb || 0) * 453.592 + (+v.oz || 0) * 28.3495) : (+v.kg || 0) * 1000;
     if (!g) { P.toast('Add at least the weight'); P.render(); return; }
     var last = P.st.growth[P.st.growth.length - 1] || {};
     var cm = v.len ? (+v.len) * (us ? 2.54 : 1) : last.cm, head = v.head ? (+v.head) * (us ? 2.54 : 1) : last.head;
-    P.st.growth.push({ id: P.id(), t: P.now(), g: g, cm: cm, head: head }); P.st.__g = {};
+    var gt = P.now(); if (v.date) { var dp = v.date.split('-'), dt = new Date(+dp[0], +dp[1] - 1, +dp[2], 10).getTime(); if (P.mid(dt) !== P.mid(gt)) gt = Math.min(gt, dt); }
+    P.st.growth.push({ id: P.id(), t: gt, g: g, cm: cm, head: head, where: (P.ui.sheet && P.ui.sheet.where) || 'Checkup' }); P.st.growth.sort(function (a, c) { return a.t - c.t; }); P.st.__g = {};
     P.ui.sheet = null; P.toast('Measurement saved · ' + U.w(g)); P.render();
   };
 
   S.vaccines = {
     group: 'Health', name: 'Vaccines',
     note: 'The CDC schedule is pre-loaded by age. Parents mark what was given (later: photo of the vaccine card). The pediatrician has the final word, and the screen says so.',
-    try: ['Tap a vaccine to mark it as given.'],
+    try: ['Tap a vaccine: date, clinic, lot and any reaction.', 'Add a photo of the vaccine card.'],
     render: function () {
       var st = P.st, nv = nextVax();
       var b = P.baby(), am = F.months(b.birth), show2 = VAX.filter(function (g) { return g.m <= Math.max(am + 7, 6) || g === nv; });
-      return '<div class="body">' + K.nav({ title: 'Vaccines' }) + show2.map(function (grp) {
+      st.vaxCard = st.vaxCard || { photos: [] };
+      return '<div class="body">' + K.nav({ title: 'Vaccines' }) + '<div class="card"><div class="card-h" style="margin-bottom:var(--space-3)">' + K.cat('health', 'camera', true) + '<span class="t"><b>Vaccine card</b><span>A photo of the paper card, for school and travel</span></span></div>' + K.photos({ id: 'vaxcard', d: st.vaxCard }) + '</div>' + show2.map(function (grp) {
         var done = grp.list.filter(function (v) { return st.vax[v[0]]; }).length, all = done === grp.list.length, due = vaxDue(grp);
         return '<div class="over">' + grp.label + '<span style="font-weight:500;color:' + (all ? 'var(--success)' : grp === nv ? 'var(--warning)' : 'var(--ink-tertiary)') + '">' + (all ? 'Done' : grp === nv ? 'Due ' + F.short(due) : F.short(due)) + '</span></div>' +
-          K.list(grp.list.map(function (v) { var g = st.vax[v[0]]; return K.li({ title: v[1], sub: g ? 'Given ' + F.date(g) : v[2], attr: 'data-a="vax" data-v="' + v[0] + '"', nochev: true, right: g ? '<span class="badge ok">Given</span>' : '<span class="badge">Mark given</span>' }); }));
+          K.list(grp.list.map(function (v) { var g = st.vax[v[0]], r = (st.vaxd || {})[v[0]] || {}; return K.li({ title: v[1], sub: g ? 'Given ' + F.date(g) + (r.clinic ? ' · ' + esc(r.clinic) : '') + (r.react && r.react !== 'None' ? ' · ' + esc(r.react.toLowerCase()) : '') : v[2], attr: 'data-a="vax" data-v="' + v[0] + '"', nochev: true, right: g ? '<span class="badge ok">Given</span>' : '<span class="badge">Mark given</span>' }); }));
       }).join('') + K.note('Based on the CDC schedule (simplified in this prototype). Your pediatrician may adjust it — follow their plan.') + '</div>';
     }
   };
-  A.vax = function (v) { var st = P.st; if (st.vax[v]) delete st.vax[v]; else { st.vax[v] = P.now(); P.toast('Marked as given today'); } P.render(); };
-
+  /* ---------- Medicines, vitamins, probiotics (V3.4): the parent's own amount, unit and schedule ---------- */
+  function medSub(m) { var k = (P.MED_KIND.filter(function (x) { return x[0] === (m.kind || 'medicine'); })[0] || [0, 'Medicine'])[1]; return [k, P.medAmt(m.amt, m.unit), P.medSched(m)].filter(Boolean).join(' · '); }
+  function medCard(m) {
+    var st = P.st, last = P.medLast(m), g = P.medGuard(m);
+    return '<div class="card"><button class="card-h medname" data-a="medinfo" data-v="' + m.id + '">' + K.cat('health', m.kind === 'probiotic' || m.kind === 'vitamin' ? 'drop' : 'pill') + '<span class="t"><b>' + esc(m.name) + '</b><span>' + medSub(m) + '</span></span><span style="width:18px;color:var(--ink-tertiary)">' + ic('chevron') + '</span></button>' +
+      (m.stopped ? '' : '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:var(--space-4);gap:var(--space-3)"><span class="sub" style="margin:0' + (g ? ';color:var(--warning)' : '') + '">' + (g ? g.t : last ? 'Last given <b style="color:var(--ink)">' + F.ago(last.t) + '</b>' + (last.by !== st.user.name ? ' by ' + esc(last.by) : '') : 'Not given yet') + '</span><button class="ab-btn ab-btn-primary sm" data-a="medgive" data-v="' + m.id + '">Given</button></div>') + '</div>';
+  }
   S.meds = {
-    group: 'Health', name: 'Medicines',
-    note: 'A list of the baby’s medicines with reminders and a "last given" guard so two caregivers don’t double up. We record what was given; we never suggest a dose.',
+    group: 'Health', name: 'Medicines & vitamins',
+    note: 'Medicines, vitamins, probiotics and supplements, each with the amount and unit the parent was told (ml, mg, drops, tablets, tsp, tbsp, puffs, sachets, scoops) and the parent’s own schedule. The "last given" guard uses that schedule so two caregivers don’t double up. We record; we never suggest a dose.',
+    try: ['Tap Vitamin D drops to see every dose given.', 'Tap Add: a probiotic, 5 drops, once a day.', 'Tap Given twice: the second time it asks first.'],
     render: function () {
-      var st = P.st;
-      return '<div class="body">' + K.nav({ title: 'Medicines', right: ['Add', 'data-a="sheet" data-v="addmed"'], rightBrand: true }) + st.meds.map(function (m) {
-        var last = P.logs(0, Infinity, 'med').filter(function (l) { return l.d.medId === m.id; }).pop();
-        return '<div class="card"><div class="card-h">' + K.cat('health', 'pill') + '<span class="t"><b>' + esc(m.name) + '</b><span>' + esc(m.how) + '</span></span></div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:var(--space-4);gap:var(--space-3)"><span class="sub" style="margin:0">' + (last ? 'Last given <b style="color:var(--ink)">' + F.ago(last.t) + '</b>' + (last.by !== st.user.name ? ' by ' + esc(last.by) : '') : 'Not given yet') + (m.remind ? '<br>Reminder ' + m.remind : '') + '</span><button class="ab-btn ab-btn-primary sm" data-a="medgive" data-v="' + m.id + '">Given</button></div></div>';
-      }).join('') + K.note('We never suggest doses or timing. Give only what your pediatrician recommended. Poison Control: 1-800-222-1222.') + K.safety() + '</div>';
+      var st = P.st, on = st.meds.filter(function (m) { return !m.stopped; }), off = st.meds.filter(function (m) { return m.stopped; });
+      return '<div class="body">' + K.nav({ title: 'Medicines & vitamins', right: ['Add', 'data-a="medadd"'], rightBrand: true }) +
+        (on.length ? on.map(medCard).join('') : '<div class="empty"><b>Nothing saved yet</b>Add a medicine, vitamin or probiotic your pediatrician recommended.</div>') +
+        (off.length ? '<div class="over">Stopped</div>' + off.map(medCard).join('') : '') +
+        K.note('We never suggest doses or timing. Give only what your pediatrician recommended. Poison Control: 1-800-222-1222.') + K.safety() + '</div>';
     }
   };
-  SH.addmed = function () { return K.sheetH('Add a medicine', 'As your pediatrician prescribed or recommended.') + '<div class="fld"><label>Name</label><input class="inp" data-in="__m.name" placeholder="e.g. Vitamin D drops"></div><div class="fld"><label>How to give it (as instructed)</label><input class="inp" data-in="__m.how" placeholder="What your pediatrician told you"></div><div class="ab-li" style="padding:0 0 var(--space-5)"><span class="t"><b>Daily reminder</b><span>9:00 AM</span></span>' + K.sw('__m.remind', (P.st.__m || {}).remind, 'Daily reminder') + '</div>' + K.btn('Save', 'data-a="medsave"'); };
-  A.medsave = function () { var m = P.st.__m || {}; if (!(m.name || '').trim()) { P.toast('Add a name'); P.render(); return; } P.st.meds.push({ id: P.id(), name: m.name.trim(), how: (m.how || '').trim() || 'As your pediatrician said', remind: m.remind ? '9:00 AM' : null }); P.st.__m = {}; P.ui.sheet = null; P.toast('Medicine added'); P.render(); };
+  A.medinfo = function (v) { P.st.medSel = v; P.go('medinfo'); };
+  S.medinfo = {
+    group: 'Health', name: 'Medicine history', hidden: true,
+    note: 'One medicine: what the parent saved, and every dose given, by whom.',
+    render: function () {
+      var st = P.st, m = st.meds.filter(function (x) { return x.id === st.medSel; })[0] || st.meds[0];
+      if (!m) return '<div class="body">' + K.nav({ title: 'Medicine' }) + '</div>';
+      var ls = P.logs(0, Infinity, 'med').filter(function (l) { return l.d.medId === m.id; }).reverse(), byDay = {}, out = '';
+      ls.forEach(function (l) { var d = P.mid(l.t); (byDay[d] = byDay[d] || []).push(l); });
+      Object.keys(byDay).sort(function (a, b) { return b - a; }).slice(0, 14).forEach(function (d) { out += '<div class="over">' + F.day(+d) + '<span style="font-weight:500;color:var(--ink-tertiary)">' + byDay[d].length + '×</span></div><div class="tl">' + byDay[d].map(P.tlItem).join('') + '</div>'; });
+      return '<div class="body">' + K.nav({ title: esc(m.name), right: ['Edit', 'data-a="medadd" data-v="' + m.id + '"'], rightBrand: true }) +
+        K.list([K.li({ title: 'Kind', right: '<span class="v">' + medSub(m).split(' · ')[0] + '</span>' }), K.li({ title: 'Amount', sub: 'As your pediatrician told you', right: '<span class="v">' + (P.medAmt(m.amt, m.unit) || '—') + '</span>' }), K.li({ title: 'Schedule', right: '<span class="v">' + P.medSched(m) + '</span>' }), K.li({ title: 'Instructions', sub: esc(m.how || '—') })]) +
+        (m.stopped ? '' : K.btn('Given now', 'data-a="medgive" data-v="' + m.id + '"')) +
+        '<div class="over">History<span style="font-weight:500;color:var(--ink-tertiary)">' + ls.length + (ls.length === 1 ? ' dose' : ' doses') + '</span></div>' + (out || '<div class="empty"><b>No doses yet</b>Doses you log show up here, with who gave them.</div>') +
+        '<div class="center" style="margin-top:var(--space-4)"><button class="linkbtn' + (m.stopped ? '' : ' danger') + '" data-a="medstop" data-v="' + m.id + '">' + (m.stopped ? 'Start again' : 'Stop this medicine') + '</button></div><p class="fine">Stopping keeps the history. Reminders end.</p></div>';
+    }
+  };
+  A.medstop = function (v) { var m = P.st.meds.filter(function (x) { return x.id === v; })[0]; if (!m) return; m.stopped = !m.stopped; if (m.stopped) { m.daily = false; m.stoppedAt = P.now(); } else { m.daily = (m.sched || 'daily') === 'daily' || m.sched === 'twice'; } P.toast(m.stopped ? esc(m.name) + ' stopped · history kept' : esc(m.name) + ' is back on the list'); P.render(); };
+  function t24(s) { if (!s) return '09:00'; var p = s.match(/(\d+):(\d+) (AM|PM)/); if (!p) return '09:00'; var h = +p[1] % 12 + (p[3] === 'PM' ? 12 : 0); return (h < 10 ? '0' : '') + h + ':' + p[2]; }
+  function t12(s) { var p = (s || '09:00').split(':'), h = +p[0]; return (h % 12 || 12) + ':' + p[1] + ' ' + (h < 12 ? 'AM' : 'PM'); }
+  A.medadd = function (v) {
+    var m = v ? P.st.meds.filter(function (x) { return x.id === v; })[0] : null;
+    P.st.__m = m ? { name: m.name, how: m.how, amt: m.amt != null ? String(m.amt) : '', rt: t24(m.remind), remind: !!m.remind } : { remind: true, rt: '09:00' };
+    P.sheet('addmed', { mid: v || null, kind: m ? m.kind || 'medicine' : 'vitamin', unit: m ? m.unit || 'ml' : 'ml', sched: m ? m.sched || (m.daily ? 'daily' : 'asneeded') : 'daily', every: m && m.every || 6 });
+  };
+  SH.addmed = function (s) {
+    var f = P.st.__m || {}, sched = s.sched || 'daily';
+    return K.sheetH(s.mid ? 'Edit medicine' : 'Add a medicine or vitamin', 'As your pediatrician prescribed or recommended.') +
+      '<div class="fld"><label>Kind</label>' + K.pills('__s.kind', P.MED_KIND, s.kind || 'medicine') + '</div>' +
+      '<div class="fld"><label for="mn">Name</label><input id="mn" class="inp" data-in="__m.name" placeholder="e.g. Vitamin D drops" value="' + esc(f.name || '') + '"></div>' +
+      '<div class="fld"><label for="ma">Amount <span class="opt">· exactly as your pediatrician told you</span></label><div class="amtrow"><input id="ma" class="inp" inputmode="decimal" data-in="__m.amt" placeholder="—" value="' + esc(f.amt || '') + '">' + K.pills('__s.unit', P.MED_UNITS, s.unit || 'ml') + '</div></div>' +
+      '<div class="fld"><label>Schedule</label>' + K.seg('__s.sched', [['daily', 'Once a day'], ['twice', 'Twice'], ['every', 'Every … h'], ['asneeded', 'As needed']], sched, 'sm') +
+      (sched === 'every' ? '<div style="margin-top:var(--space-2)">' + K.pills('__s.every', [[4, 'Every 4 h'], [6, 'Every 6 h'], [8, 'Every 8 h'], [12, 'Every 12 h'], [24, 'Every 24 h']], s.every || 6) + '</div>' : '') + '</div>' +
+      '<div class="fld"><label for="mh">Instructions <span class="opt">· optional</span></label><input id="mh" class="inp" data-in="__m.how" placeholder="What your pediatrician told you" value="' + esc(f.how || '') + '"></div>' +
+      (sched === 'daily' || sched === 'twice' ? '<div class="ab-li" style="padding:0 0 var(--space-5)"><span class="t"><b>Reminder</b><span>' + (sched === 'twice' ? 'First one at' : 'Every day at') + '</span></span><input type="time" class="inp tinp" data-in="__m.rt" value="' + esc(f.rt || '09:00') + '" aria-label="Reminder time">' + K.sw('__m.remind', f.remind, 'Reminder') + '</div>' : '') +
+      K.btn('Save', 'data-a="medsave"') + '<p class="fine">We never suggest doses. This is your record of what your pediatrician said.</p>';
+  };
+  A.medsave = function () {
+    var f = P.st.__m || {}, s = P.ui.sheet; if (!(f.name || '').trim()) { P.toast('Add a name'); P.render(); return; }
+    var sched = s.sched || 'daily', amt = (f.amt || '').trim(), rem = (sched === 'daily' || sched === 'twice') && f.remind ? t12(f.rt) : null;
+    var m = s.mid ? P.st.meds.filter(function (x) { return x.id === s.mid; })[0] : { id: P.id() };
+    Object.assign(m, { name: f.name.trim(), kind: s.kind || 'medicine', amt: amt === '' || isNaN(+amt) ? null : +amt, unit: s.unit || 'ml', sched: sched, every: sched === 'every' ? +s.every || 6 : null, how: (f.how || '').trim(), remind: rem, daily: sched === 'daily' || sched === 'twice' });
+    if (!s.mid) P.st.meds.push(m);
+    P.st.__m = {}; P.ui.sheet = null; P.toast(s.mid ? 'Saved' : esc(m.name) + ' added'); P.render();
+  };
+
+  /* ---------- Vaccine record: date, clinic, lot, reaction, and the vaccine card photo ---------- */
+  var VREACT = ['None', 'Fussy', 'Sleepy', 'Sore where given', 'Low fever', 'Other'];
+  function vaxName(v) { var n = null; VAX.forEach(function (g) { g.list.forEach(function (x) { if (x[0] === v) n = x[1]; }); }); return n || v; }
+  A.vax = function (v) {
+    var st = P.st; st.vaxd = st.vaxd || {}; var r = st.vaxd[v] || {};
+    st.__vx = { clinic: r.clinic || (P.lastClinic && P.lastClinic()) || '', lot: r.lot || '', date: st.vax[v] ? new Date(st.vax[v]).toISOString().slice(0, 10) : '' };
+    P.sheet('vaxrec', { v: v, react: r.react || 'None' });
+  };
+  P.lastClinic = function () { var d = P.st.vaxd || {}, best = null, bt = 0; Object.keys(d).forEach(function (k) { if (d[k].clinic && (P.st.vax[k] || 0) > bt) { bt = P.st.vax[k]; best = d[k].clinic; } }); return best; };
+  SH.vaxrec = function (s) {
+    var st = P.st, given = st.vax[s.v], f = st.__vx || {};
+    return K.sheetH(vaxName(s.v), given ? 'Given ' + F.date(given) : 'Mark as given') +
+      '<div class="fld"><label for="vd">Date given</label><input id="vd" type="date" class="inp" data-in="__vx.date" value="' + esc(f.date || new Date(P.now()).toISOString().slice(0, 10)) + '" max="' + new Date(P.now()).toISOString().slice(0, 10) + '"></div>' +
+      '<div class="fld"><label for="vc">Clinic or pharmacy <span class="opt">· optional</span></label><input id="vc" class="inp" data-in="__vx.clinic" placeholder="e.g. Sunny Kids Pediatrics" value="' + esc(f.clinic || '') + '"></div>' +
+      '<div class="fld"><label for="vl">Lot number <span class="opt">· optional, from the card</span></label><input id="vl" class="inp" data-in="__vx.lot" placeholder="e.g. X7K21" value="' + esc(f.lot || '') + '"></div>' +
+      '<div class="fld"><label>Any reaction?</label>' + K.pills('__s.react', VREACT, s.react || 'None') + '</div>' +
+      (s.react === 'Low fever' || s.react === 'Other' ? K.note('Mild reactions are common for a day or two. A fever in a baby under 3 months, a high fever, or anything that worries you: call your pediatrician. Trouble breathing or swelling of the face: call 911.', 'health-soft') : '') +
+      K.btn(given ? 'Save' : 'Mark as given', 'data-a="vaxsave"') + (given ? '<div class="center" style="margin-top:var(--space-2)"><button class="linkbtn danger" data-a="vaxundo">Mark as not given</button></div>' : '');
+  };
+  A.vaxsave = function () {
+    var st = P.st, s = P.ui.sheet, f = st.__vx || {}, t = P.now();
+    if (f.date) { var p = f.date.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2], 12, 0, 0).getTime(); t = Math.min(P.now(), d); if (P.mid(t) === P.mid(P.now())) t = P.now(); }
+    st.vax[s.v] = t; st.vaxd = st.vaxd || {}; st.vaxd[s.v] = { clinic: (f.clinic || '').trim(), lot: (f.lot || '').trim(), react: s.react || 'None' };
+    st.__vx = {}; P.ui.sheet = null; P.toast(vaxName(s.v) + ' · given ' + F.short(t)); P.render();
+  };
+  A.vaxundo = function () { var st = P.st, v = P.ui.sheet.v; delete st.vax[v]; if (st.vaxd) delete st.vaxd[v]; P.ui.sheet = null; P.toast('Marked as not given'); P.render(); };
+  P.photoHosts = P.photoHosts || [];
+  P.photoHosts.push(function (id) { if (id !== 'vaxcard') return null; var st = P.st; st.vaxCard = st.vaxCard || { photos: [] }; return { d: st.vaxCard, title: 'Vaccine card · ' + esc(P.baby().name), back: 'data-a="closesheet"' }; });
+
+  /* ---------- Temperature history ---------- */
+  S.temps = {
+    group: 'Health', name: 'Temperature & symptoms',
+    note: 'Every reading with how it was taken and any symptoms, so the pediatrician sees the whole picture. The fever line depends on the method (AAP).',
+    try: ['Tap Add: 101.2°F armpit, Fussy + Cough.'],
+    render: function () {
+      var ls = P.logs(0, Infinity, 'temp').slice().reverse(), byDay = {}, out = '';
+      ls.forEach(function (l) { var d = P.mid(l.t); (byDay[d] = byDay[d] || []).push(l); });
+      Object.keys(byDay).sort(function (a, b) { return b - a; }).forEach(function (d) { out += '<div class="over">' + F.day(+d) + '</div><div class="tl">' + byDay[d].map(P.tlItem).join('') + '</div>'; });
+      var hi = ls.filter(function (l) { return l.t > P.now() - 2 * DAY; }).reduce(function (a, l) { return !a || l.d.c > a.d.c ? l : a; }, null);
+      return '<div class="body">' + K.nav({ title: 'Temperature', right: ['Add', 'data-a="sheet" data-v="temp"'], rightBrand: true }) +
+        (hi ? '<div class="card" style="background:var(--health-soft)"><span class="sub" style="margin:0">Highest in the last 48 hours</span><b style="display:block;font:700 26px/32px var(--font-sans)">' + U.temp(hi.d.c) + '</b><span class="sub" style="margin:0">' + esc(hi.d.how) + ' · ' + F.day(hi.t) + ' at ' + F.time(hi.t) + '</span></div>' : '') +
+        (out || '<div class="empty"><b>No readings yet</b>Log a temperature when ' + P.pr().s + ' feels warm. It helps your pediatrician.</div>') + K.safety() + '</div>';
+    }
+  };
 
   S.appt = {
     group: 'Health', name: 'Appointments',

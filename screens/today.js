@@ -22,14 +22,14 @@
   };
 
   function greet() { var h = new Date().getHours(); return h < 5 ? 'Hi' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; }
-  function quickTypes(b) { var tr = P.tracking(b); if (tr === 'kid') return ['temp', 'med', 'growth', 'note']; if (tr === 'toddler') return b.potty ? ['solids', 'sleep', 'note', 'temp'] : ['solids', 'sleep', 'diaper', 'bottle']; return b.feeding === 'breast' ? ['breast', 'sleep', 'diaper', 'pump'] : b.feeding === 'bottle' ? ['bottle', 'sleep', 'diaper', 'activity'] : ['breast', 'bottle', 'sleep', 'diaper']; }
-  var QL = { breast: 'Breast', bottle: 'Bottle', sleep: 'Sleep', diaper: 'Diaper', pump: 'Pump', activity: 'Tummy', solids: 'Meal', temp: 'Temp', med: 'Medicine', growth: 'Growth', note: 'Note' };
+  function quickTypes(b) { if (b.quick && b.quick.length) return b.quick.filter(function (k) { return T[k] || k === 'activity'; }); var tr = P.tracking(b); if (tr === 'kid') return ['temp', 'med', 'growth', 'note']; if (tr === 'toddler') return b.potty ? ['solids', 'sleep', 'note', 'temp'] : ['solids', 'sleep', 'diaper', 'bottle']; return b.feeding === 'breast' ? ['breast', 'sleep', 'diaper', 'pump'] : b.feeding === 'bottle' ? ['bottle', 'sleep', 'diaper', 'activity'] : ['breast', 'bottle', 'sleep', 'diaper']; }
+  var QL = { breast: 'Breast', bottle: 'Bottle', sleep: 'Sleep', diaper: 'Diaper', pump: 'Pump', activity: 'Routine', solids: 'Meal', temp: 'Temp', med: 'Medicine', growth: 'Growth', note: 'Note' };
 
   function nowCard() {
     var st = P.st, t = st.timers, b = P.baby(), pr = P.pr(b);
     if (t.feed && t.feed.b === b.id) { var f = t.feed; return '<button class="now feed" data-a="sheet" data-v="breast">' + K.cat('feeding', 'heart') + '<span class="t"><b>Feeding · ' + (f.side ? (f.side === 'L' ? 'Left' : 'Right') : 'paused') + '</b><span>Started ' + F.time(f.start) + ' · tap to switch or finish</span></span><span class="clock" data-live="feed"></span></button>'; }
     if (t.sleep && t.sleep.b === b.id) return '<button class="now sleep" data-a="sheet" data-v="sleep">' + K.cat('sleep', 'moon').replace('k-sleep', 'k-sleep" style="background:var(--surface-1)') + '<span class="t"><b>' + esc(b.name) + ' is sleeping</b><span>Since ' + F.time(t.sleep.start) + ' · tap when ' + pr.s + ' wakes</span></span><span class="clock" data-live="sleep"></span></button>';
-    if (t.tummy) return '<button class="now act" data-a="sheet" data-v="activity">' + K.cat('activity', 'sun') + '<span class="t"><b>Tummy time</b><span>Tap to stop and save</span></span><span class="clock" data-live="tummy"></span></button>';
+    if (t.tummy) { var rr = P.routineOf && P.routineOf({ d: { rid: t.tummy.rid, kind: t.tummy.name } }); return '<button class="now act" data-a="sheet" data-v="activity">' + K.cat((rr && rr.color) || 'activity', (rr && rr.icon) || 'sun') + '<span class="t"><b>' + esc(t.tummy.name || 'Tummy time') + '</b><span>Tap to stop and save</span></span><span class="clock" data-live="tummy"></span></button>'; }
     if (P.tracking(b) === 'kid') return '';
     var nw = P.napWindow(), n = P.now();
     if (!nw) return '';
@@ -41,7 +41,8 @@
   }
   function quickRow(b) {
     var t = P.st.timers;
-    return '<div class="quick">' + quickTypes(b).map(function (k) {
+    var qt = quickTypes(b);
+    return '<div class="quick' + (qt.length > 4 ? ' q8' : '') + '">' + qt.map(function (k) {
       var live = (k === 'sleep' && t.sleep && t.sleep.b === b.id) ? '<small data-live="sleep"></small>' : (k === 'breast' && t.feed && t.feed.b === b.id) ? '<small data-live="feed"></small>' : '';
       var lbl = live ? (k === 'sleep' ? 'Wake up' : 'Feeding') : QL[k];
       return '<button class="qb' + (live ? ' live' + (k === 'breast' ? ' f' : '') : '') + '" data-a="quick" data-v="' + k + '">' + K.cat(T[k].cat, T[k].icon) + lbl + live + '</button>';
@@ -69,9 +70,18 @@
       box('sleep', 'moon', sleeping ? 'Asleep for' : 'Awake for', sleeping ? '<span data-live="for:' + t.sleep.start + '">' + F.dur(n - t.sleep.start) + '</span>' : ls ? '<span data-live="for:' + ls.end + '">' + F.dur(n - ls.end) + '</span>' : '—', sleeping ? 'since ' + F.time(t.sleep.start) : ls ? 'woke ' + F.time(ls.end) : 'Nothing yet') +
       box('diaper', 'diaper', 'Last diaper', ld ? '<span data-live="for:' + ld.t + '">' + F.dur(n - ld.t) + '</span>' : '—', ld ? 'ago · ' + { wet: 'Wet', dirty: 'Dirty', both: 'Wet + dirty', dry: 'Dry' }[ld.d.kind] : 'Nothing yet') + '</div>';
   }
+  P.quickTypes = quickTypes; P.QL = QL;
+  /* Today's cards in the family's order, minus the ones they turned off (Settings → Today screen) */
+  P.TODAY_CARDS = [['now', 'Now: timer or next nap'], ['night', 'Last night (mornings)'], ['quick', 'Quick-log buttons'], ['since', 'Since last feed, sleep, diaper'], ['handoff', 'Catch up on others’ logs'], ['learn', 'An article for this age']];
+  P.todayCards = function (parts) {
+    var order = P.pref ? P.pref('cards', null) : null, off = P.pref ? P.pref('cardsOff', []) : [];
+    order = (order || []).slice(); P.TODAY_CARDS.forEach(function (c) { if (order.indexOf(c[0]) < 0) order.push(c[0]); });
+    return order.filter(function (k) { return off.indexOf(k) < 0 || k === 'quick'; }).map(function (k) { return parts[k] || ''; }).join('');
+  };
   P.tlItem = function (l) {
-    var cat = T[l.type].cat;
-    return '<button class="tli" data-a="editlog" data-v="' + l.id + '"><span class="tm">' + F.time(l.t) + '</span><span class="nd n-' + cat + '">' + ic(T[l.type].icon) + '</span><span><b>' + P.title(l) + '</b><span>' + P.detail(l) + '</span>' + P.extras(l) + '</span></button>';
+    var cat = T[l.type].cat, icn = T[l.type].icon, rr = l.type === 'activity' && P.routineOf ? P.routineOf(l) : null, nst = rr ? ' style="background:var(--' + rr.color + ')"' : '';
+    if (rr) icn = rr.icon;
+    return '<button class="tli" data-a="editlog" data-v="' + l.id + '"><span class="tm">' + F.time(l.t) + '</span><span class="nd n-' + cat + '"' + nst + '>' + ic(icn) + '</span><span><b>' + P.title(l) + '</b><span>' + P.detail(l) + '</span>' + P.extras(l) + '</span></button>';
   };
   /* A note line and a photo count under any timeline row that has them */
   P.extras = function (l) {
@@ -96,8 +106,8 @@
       return '<div class="body tabbed">' +
         (st.offline ? '<div class="offline">' + ic('cloudoff') + 'Offline · saved on this phone, syncs later</div>' : '') +
         '<div class="today-top"><div><h1 class="d">' + greet() + (new Date().getHours() < 5 ? ', ' + esc(st.user.name) : '') + '</h1><p class="sub">' + esc(b.name) + ' · ' + F.age(b.birth) + '</p></div>' + (P.kids().length > 1 ? '<button class="avbtn" data-go="more" aria-label="Family and settings" style="background:var(--feeding-soft)">' + esc(st.user.name.charAt(0)) + '</button>' : '<button class="avbtn" data-go="more" aria-label="Family and settings" style="' + (b.photo ? 'background-image:url(' + b.photo + ')' : 'background-color:var(--' + P.kidColor(b) + '-soft)') + '">' + (b.photo ? '' : esc(b.name.charAt(0))) + '</button>') + '</div>' +
-        tabsB + nowCard() + quickRow(b) + coach + '<div style="height:var(--space-4)"></div>' + since(b) + handoff +
-        '<div class="over">Today<button data-go="history">See all days</button></div>' +
+        tabsB + P.todayCards({ now: nowCard(), night: P.morningCard ? P.morningCard() : '', quick: quickRow(b) + coach + '<div style="height:var(--space-4)"></div>', since: since(b), handoff: handoff, learn: P.learnCard ? P.learnCard() : '' }) +
+        '<div class="over">Today<button data-go="history">History</button></div>' +
         (logs.length ? '<div class="tl">' + logs.map(P.tlItem).join('') + '</div>' : '<div class="tl"><div class="empty"><b>Nothing logged yet today</b>Everything you log shows up here, for everyone in ' + esc(b.name) + '’s Care Circle.</div></div>') +
         '</div>' + P.tabbar('today');
     }
@@ -134,13 +144,13 @@
   A.cancelsleep = function () { P.st.timers.sleep = null; P.ui.toast = null; P.render(); };
 
   /* ---------- Log sheet (all categories) ---------- */
-  var GRID = [['breast', 'Breast'], ['bottle', 'Bottle'], ['pump', 'Pump'], ['solids', 'Solids'], ['tube', 'Tube'], ['sleep', 'Sleep'], ['diaper', 'Diaper'], ['activity', 'Activity'], ['note', 'Note'], ['growth', 'Growth'], ['temp', 'Temp'], ['med', 'Medicine'], ['milestone', 'Milestone']];
+  var GRID = [['breast', 'Breast'], ['bottle', 'Bottle'], ['pump', 'Pump'], ['solids', 'Solids'], ['tube', 'Tube'], ['sleep', 'Sleep'], ['diaper', 'Diaper'], ['activity', 'Routine'], ['note', 'Note'], ['growth', 'Growth'], ['temp', 'Temp'], ['med', 'Medicine'], ['milestone', 'First']];
   SH.log = function () {
     var b = P.baby();
-    return K.sheetH(P.kids().length > 1 ? 'Log something' : 'Log for ' + esc(b.name), 'Everything saves on this phone first, then syncs.') + '<div class="lgrid">' + GRID.map(function (g) { return '<button class="lt" data-a="pick" data-v="' + g[0] + '">' + K.cat(T[g[0]].cat, T[g[0]].icon) + g[1] + '</button>'; }).join('') + '</div>' +
+    return K.sheetH(P.kids().length > 1 ? 'Log something' : 'Log for ' + esc(b.name), 'Everything saves on this phone first, then syncs.') + '<div class="lgrid">' + GRID.filter(function (g) { return (P.pref ? P.pref('hiddenKinds', []) : []).indexOf(g[0]) < 0; }).map(function (g) { return '<button class="lt" data-a="pick" data-v="' + g[0] + '">' + K.cat(T[g[0]].cat, T[g[0]].icon) + g[1] + '</button>'; }).join('') + '</div>' +
       '<button class="card" data-a="voice" style="margin:var(--space-7) 0 0;background:var(--surface-2)"><span class="card-h">' + K.cat('brand', 'sparkle', true) + '<span class="t"><b style="font-size:15px">Type it like a text</b><span>“fed 4 oz at 3:10” — coming in a later version</span></span></span></button>';
   };
-  A.pick = function (v) { if (v === 'milestone') { P.go('milestones'); return; } if (v === 'growth') { P.sheet('growth'); return; } P.sheet(v === 'sleep' && !P.st.timers.sleep ? 'sleep' : v); };
+  A.pick = function (v) { if (v === 'milestone') { P.ui.sheet = null; P.go('firsts'); return; } if (v === 'growth') { P.sheet('growth'); return; } P.sheet(v === 'sleep' && !P.st.timers.sleep ? 'sleep' : v); };
   A.voice = function () { P.toast('Natural-language logging is planned for a later phase'); P.render(); };
 
   /* ---------- Breastfeeding: dual L/R timer, top-up bottle ---------- */
@@ -149,8 +159,8 @@
   P.MILK_NAME = MILK_NAME;
   var NOT_INFANT = { whole: 1, goat: 1, soy: 1, oat: 1, almond: 1 };
   function milkList(b) { var m = F.months(b.birth); return m >= 12 ? MILK.slice(5, 10).concat(MILK.slice(0, 5), [MILK[10]]) : MILK; }
-  function volStep() { return U.us() ? U.ozToMl(.5) : 10; }
-  function stepperV(path, ml, act, lbl) { return '<div class="stepper"><button data-a="' + act + '" data-v="' + path + '|-1" aria-label="Less ' + lbl + '">−</button><div class="v">' + U.vol(ml).split(' ')[0] + '<small>' + (U.us() ? 'fl oz' : 'ml') + (lbl ? ' · ' + lbl : '') + '</small></div><button data-a="' + act + '" data-v="' + path + '|1" aria-label="More ' + lbl + '">+</button></div>'; }
+  function volStep() { return U.isOz() ? U.ozToMl(.5) : 10; }
+  function stepperV(path, ml, act, lbl) { return '<div class="stepper"><button data-a="' + act + '" data-v="' + path + '|-1" aria-label="Less ' + lbl + '">−</button><div class="v">' + U.vol(ml).split(' ')[0] + '<small>' + (U.isOz() ? 'fl oz' : 'ml') + (lbl ? ' · ' + lbl : '') + '</small></div><button data-a="' + act + '" data-v="' + path + '|1" aria-label="More ' + lbl + '">+</button></div>'; }
   A.vstep = function (v) { var p = v.split('|'), s = P.ui.sheet, k = p[0], st = volStep(); s[k] = Math.max(0, Math.min(U.ozToMl(16), (s[k] || 0) + +p[1] * st)); P.render(); };
   function topupBlock(s) {
     if (!s.topup) return '<button class="addrow" data-a="set" data-v="__s.topup=true">' + ic('plus') + 'Add a top-up bottle</button>';
@@ -160,7 +170,7 @@
   }
   function saveTopup(s, t) { if (!s.topup || !s.tuMl) return null; return P.addLog('bottle', t, { ml: s.tuMl, milk: s.tuMilk || 'breast', topup: true }, null, { quiet: true }); }
   SH.breast = function (s) {
-    var f = P.st.timers.feed, side = P.lastSide(), e = P.feedElapsed(), next = side === 'L' ? 'R' : side === 'R' ? 'L' : null;
+    var f = P.st.timers.feed, side = P.lastSide(), e = P.feedElapsed(), next = P.pref && P.pref('otherSide', true) === false ? null : side === 'L' ? 'R' : side === 'R' ? 'L' : null;
     if (s.manual) {
       return K.sheetH('Breastfeeding', 'Add a feed that already happened') + K.timeAdj('Started', 'at', s.at || P.now()) +
         '<div class="inrow">' + ['L', 'R'].map(function (k) { var v = s['m' + k] == null ? 8 : s['m' + k]; return '<div><div class="center sub">' + (k === 'L' ? 'Left' : 'Right') + '</div><div class="stepper" style="margin-top:var(--space-2)"><button data-a="mstep" data-v="m' + k + '|-1" aria-label="Less">−</button><div class="v">' + v + '<small>min</small></div><button data-a="mstep" data-v="m' + k + '|1" aria-label="More">+</button></div></div>'; }).join('') + '</div>' +
@@ -208,8 +218,9 @@
   function lastBottle() { return P.logs(0, Infinity, 'bottle').filter(function (l) { return !l.d.topup; }).pop(); }
   SH.bottle = function (s) {
     var b = P.baby(), lb = lastBottle();
-    if (s.milk == null) s.milk = lb ? lb.d.milk : 'breast';
-    if (s.ml == null) s.ml = lb ? lb.d.ml : U.ozToMl(4);
+    var bd = P.bottleDefaults ? P.bottleDefaults() : { ml: U.ozToMl(4), milk: 'breast', useLast: true }; if (!bd.useLast) lb = null;
+    if (s.milk == null) s.milk = lb ? lb.d.milk : bd.milk;
+    if (s.ml == null) s.ml = lb ? lb.d.ml : bd.ml;
     if (s.mix == null) s.mix = lb && lb.d.mix ? Object.assign({}, lb.d.mix) : { bm: Math.round(s.ml / 2), f: s.ml - Math.round(s.ml / 2) };
     if (s.brand == null) s.brand = (P.logs(0, Infinity, 'bottle').filter(function (l) { return l.d.brand; }).pop() || { d: {} }).d.brand || '';
     var young = F.months(b.birth) < 12, mixed = s.milk === 'mixed';
@@ -217,7 +228,7 @@
     return K.sheetH('Bottle', lb ? 'Same as last time? Just tap Save.' : 'Pick the milk and the amount.') +
       '<div class="fld"><label>Milk</label><div class="pillscroll">' + K.pills('__s.milk', milkList(b), s.milk) + '</div></div>' +
       (young && NOT_INFANT[s.milk] ? K.note('Most pediatricians suggest breast milk or formula until 12 months. Ask ' + esc(b.name) + '’s pediatrician before switching.', 'health-soft') : '') +
-      (mixed ? '<div class="inrow">' + [['bm', 'Breast milk'], ['f', 'Formula']].map(function (x) { return '<div><div class="center sub">' + x[1] + '</div><div class="stepper" style="margin-top:var(--space-2);padding:var(--space-2)"><button style="width:44px;height:44px" data-a="mixstep" data-v="' + x[0] + '|-1" aria-label="Less ' + x[1] + '">−</button><div class="v" style="font-size:26px">' + U.vol(s.mix[x[0]] || 0).split(' ')[0] + '<small>' + (U.us() ? 'oz' : 'ml') + '</small></div><button style="width:44px;height:44px" data-a="mixstep" data-v="' + x[0] + '|1" aria-label="More ' + x[1] + '">+</button></div></div>'; }).join('') + '</div><p class="sub center" style="margin:var(--space-2) 0 var(--space-4)">Total ' + U.vol(total) + '</p>'
+      (mixed ? '<div class="inrow">' + [['bm', 'Breast milk'], ['f', 'Formula']].map(function (x) { return '<div><div class="center sub">' + x[1] + '</div><div class="stepper" style="margin-top:var(--space-2);padding:var(--space-2)"><button style="width:44px;height:44px" data-a="mixstep" data-v="' + x[0] + '|-1" aria-label="Less ' + x[1] + '">−</button><div class="v" style="font-size:26px">' + U.vol(s.mix[x[0]] || 0).split(' ')[0] + '<small>' + (U.isOz() ? 'oz' : 'ml') + '</small></div><button style="width:44px;height:44px" data-a="mixstep" data-v="' + x[0] + '|1" aria-label="More ' + x[1] + '">+</button></div></div>'; }).join('') + '</div><p class="sub center" style="margin:var(--space-2) 0 var(--space-4)">Total ' + U.vol(total) + '</p>'
         : stepperV('ml', s.ml, 'vstep', '')) +
       (/formula|mixed/.test(s.milk) ? '<div class="fld"><label for="fb">Formula brand <span class="opt">optional</span></label><input id="fb" class="inp" data-in="__fbrand" value="' + esc(s.brand) + '" placeholder="e.g. the one on the can"></div>' : '') +
       (s.left == null ? '<button class="addrow" data-a="set" data-v="__s.left=' + volStep() + '">' + ic('plus') + 'Didn’t finish it? Add what was left</button>'
@@ -297,19 +308,80 @@
   A.sleepcancel = function () { P.st.timers.sleep = null; P.ui.sheet = null; P.toast('Sleep timer cancelled'); P.render(); };
   A.sleeppast = function () { var s = P.ui.sheet, from = s.from || (P.now() - 60 * MIN), to = s.to || P.now(); if (to <= from) { P.toast('Wake-up time must be after falling asleep'); P.render(); return; } P.ui.sheet = null; P.addLog('sleep', from, { where: s.where || 'Crib' }, to); P.render(); };
 
-  /* ---------- Diaper: two taps ---------- */
+  /* ---------- Diaper: two taps, then amount, colour, texture if wanted ---------- */
+  var DK = { wet: 'Wet', dirty: 'Dirty', both: 'Wet + dirty', dry: 'Dry' };
+  var AMT = [['little', 'A little'], ['medium', 'Medium'], ['lot', 'A lot']];
+  var POO_C = [['yellow', 'Yellow'], ['mustard', 'Mustard'], ['green', 'Green'], ['brown', 'Brown'], ['tan', 'Tan'], ['orange', 'Orange'], ['red', 'Red'], ['black', 'Black'], ['pale', 'White or gray']];
+  var POO_T = [['watery', 'Watery'], ['runny', 'Runny'], ['seedy', 'Seedy'], ['soft', 'Soft'], ['pasty', 'Pasty'], ['formed', 'Formed'], ['hard', 'Hard pellets']];
+  var FLAGS = [['diarrhea', 'Diarrhea'], ['mucus', 'Mucus'], ['rash', 'Diaper rash'], ['cream', 'Cream on']];
+  P.DIAPER = { kind: DK, amt: {}, color: {}, tex: {} };
+  AMT.forEach(function (x) { P.DIAPER.amt[x[0]] = x[1]; }); POO_C.forEach(function (x) { P.DIAPER.color[x[0]] = x[1]; }); POO_T.forEach(function (x) { P.DIAPER.tex[x[0]] = x[1]; });
+  /* The guidance a parent needs next to a colour or a flag. We route, never diagnose. */
+  function diaperGuide(d, b) {
+    var days = (P.now() - b.birth) / DAY, m = F.months(b.birth), out = [];
+    if (d.color === 'red') out.push('<b>Red in the diaper can be blood.</b> Call your pediatrician today. A lot of blood, or ' + P.pr(b).s + ' seems very unwell: call 911.');
+    if (d.color === 'black') out.push(days < 5 ? 'Black, sticky poop in the first days (meconium) is expected. After day 4–5, black poop needs a call to your pediatrician.' : '<b>Black poop after the first days</b> needs a call to your pediatrician today.');
+    if (d.color === 'pale') out.push('<b>White, gray or very pale poop</b> can be a sign of a liver problem. Call your pediatrician today and keep a photo.');
+    if (d.diarrhea) out.push(m < 3 ? '<b>Diarrhea in a baby under 3 months</b>: call your pediatrician. Fewer wet diapers, a dry mouth or no tears are signs of dehydration — call right away.' : 'Watch the wet diapers: fewer than usual, a dry mouth or no tears are signs of dehydration — call your pediatrician.');
+    if (d.tex === 'hard' && !d.diarrhea) out.push('Hard pellets can mean constipation. If it keeps happening, ask your pediatrician.');
+    return out.length ? K.note(out.join('<br><br>'), 'health-soft') : '';
+  }
+  /* One block of fields, used before saving (__s.) and on a saved log's Details (__l.) */
+  function diaperFields(d, pre, b) {
+    var pee = d.kind === 'wet' || d.kind === 'both', poo = d.kind === 'dirty' || d.kind === 'both', o = '', df = pre === '__s.' ? 'medium' : '';
+    if (pee) o += '<div class="fld"><label>Pee</label>' + K.seg(pre + 'pee', AMT, d.pee || df, 'sm') + '</div>';
+    if (poo) {
+      o += '<div class="fld"><label>Poo</label>' + K.seg(pre + 'poo', AMT, d.poo || df, 'sm') + '</div>' +
+        '<div class="fld"><label>Color' + (d.color ? ' <b class="num">' + P.DIAPER.color[d.color] + '</b>' : ' <span class="opt">· optional</span>') + '</label><div class="swatches">' + POO_C.map(function (c) { return '<button class="sw' + (d.color === c[0] ? ' on' : '') + '" style="--c:var(--stool-' + c[0] + ')" data-a="set" data-v="' + pre + 'color=' + (d.color === c[0] ? '' : c[0]) + '" aria-label="' + c[1] + '" aria-pressed="' + (d.color === c[0]) + '"><i></i><span>' + c[1].replace('White or gray', 'White / gray') + '</span></button>'; }).join('') + '</div></div>' +
+        '<div class="fld"><label>Texture <span class="opt">· optional</span></label>' + togglePills(pre + 'tex', POO_T, d.tex) + '</div>';
+    }
+    o += '<div class="fld"><label>Anything else <span class="opt">· optional</span></label><div class="ab-pills">' + FLAGS.filter(function (x) { return poo || x[0] === 'rash' || x[0] === 'cream'; }).map(function (x) { return '<button class="ab-pill' + (d[x[0]] ? ' on' : '') + '" data-a="set" data-v="' + pre + x[0] + '=' + !d[x[0]] + '" aria-pressed="' + !!d[x[0]] + '">' + x[1] + '</button>'; }).join('') + '</div></div>';
+    return o + diaperGuide(d, b);
+  }
+  P.diaperFields = diaperFields;
+  /* Single choice that can be cleared by tapping it again */
+  function togglePills(path, list, cur) { return '<div class="ab-pills">' + list.map(function (x) { return '<button class="ab-pill' + (cur === x[0] ? ' on' : '') + '" data-a="set" data-v="' + path + '=' + (cur === x[0] ? '' : x[0]) + '" aria-pressed="' + (cur === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>'; }
+  P.togglePills = togglePills;
   SH.diaper = function (s) {
-    return K.sheetH('Diaper', 'One tap saves it.') + '<div class="big4">' + [['wet', 'Wet', 'drop'], ['dirty', 'Dirty', 'diaper'], ['both', 'Both', 'diaper'], ['dry', 'Dry', 'sun']].map(function (x) { return '<button class="bigb" data-a="diapersave" data-v="' + x[0] + '">' + ic(x[2]) + x[1] + '</button>'; }).join('') + '</div>' +
-      K.timeAdj('Time', 'at', s.at || P.now()) + '<p class="fine">Color and texture can be added after saving — it helps your pediatrician.</p>';
+    var b = P.baby(), open = s.more == null ? !!P.st.diaperMore : s.more;
+    var keys = [['wet', 'Wet', 'drop'], ['dirty', 'Dirty', 'diaper'], ['both', 'Both', 'diaper'], ['dry', 'Dry', 'sun']];
+    if (!open) return K.sheetH('Diaper', 'One tap saves it.') + '<div class="big4">' + keys.map(function (x) { return '<button class="bigb" data-a="diapersave" data-v="' + x[0] + '">' + ic(x[2]) + x[1] + '</button>'; }).join('') + '</div>' +
+      K.timeAdj('Time', 'at', s.at || P.now()) + '<button class="addrow" data-a="set" data-v="__s.more=true">' + ic('plus') + 'Add amount, color, texture</button><p class="fine">You can also add them after saving — it helps your pediatrician.</p>';
+    if (!s.kind) s.kind = (P.last('diaper') || { d: { kind: 'wet' } }).d.kind || 'wet';
+    return K.sheetH('Diaper', DK[s.kind]) + '<div class="big4 sel">' + keys.map(function (x) { return '<button class="bigb' + (s.kind === x[0] ? ' on' : '') + '" data-a="set" data-v="__s.kind=' + x[0] + '" aria-pressed="' + (s.kind === x[0]) + '">' + ic(x[2]) + x[1] + '</button>'; }).join('') + '</div><div style="height:var(--space-5)"></div>' +
+      diaperFields(s, '__s.', b) + K.timeAdj('Time', 'at', s.at || P.now()) + K.btn('Save', 'data-a="diapersave" data-v="' + s.kind + '"') +
+      '<div class="center" style="margin-top:var(--space-2)"><button class="linkbtn" data-a="set" data-v="__s.more=false">One-tap mode</button></div>';
   };
-  A.diapersave = function (v) { var s = P.ui.sheet; P.ui.sheet = null; P.addLog('diaper', s.at || P.now(), { kind: v }, null, { msg: 'Diaper saved · ' + { wet: 'Wet', dirty: 'Dirty', both: 'Wet + dirty', dry: 'Dry' }[v] }); P.render(); };
+  function diaperData(s, kind) {
+    var d = { kind: kind }, pee = kind === 'wet' || kind === 'both', poo = kind === 'dirty' || kind === 'both';
+    if (s.more == null ? !P.st.diaperMore : !s.more) return d;
+    if (pee) d.pee = s.pee || 'medium';
+    if (poo) { d.poo = s.poo || 'medium'; if (s.color) d.color = s.color; if (s.tex) d.tex = s.tex; if (s.diarrhea) d.diarrhea = true; if (s.mucus) d.mucus = true; }
+    if (s.rash) d.rash = true; if (s.cream) d.cream = true;
+    return d;
+  }
+  A.diapersave = function (v) {
+    var s = P.ui.sheet, d = diaperData(s, v); if (s.more != null) P.st.diaperMore = !!s.more; P.ui.sheet = null;
+    P.addLog('diaper', s.at || P.now(), d, null, { msg: 'Diaper saved · ' + DK[v] + (d.color ? ' · ' + P.DIAPER.color[d.color].toLowerCase() : '') }); P.render();
+  };
+  /* Edit fields of a saved log from its Details sheet: data-v="__l.field=value" */
+  var setPrev = A.set;
+  A.set = function (v, el) {
+    if (v.indexOf('__l.') === 0 && P.ui.sheet && P.ui.sheet.lid) {
+      var i = v.indexOf('='), k = v.slice(4, i), val = v.slice(i + 1), l = P.st.logs.filter(function (x) { return x.id === P.ui.sheet.lid; })[0];
+      if (l) { val = val === 'true' ? true : val === 'false' ? false : /^-?\d+(\.\d+)?$/.test(val) ? +val : val; if (val === '' || val === false) delete l.d[k]; else l.d[k] = val; if (k === 'kind') { var pee = val === 'wet' || val === 'both', poo = val === 'dirty' || val === 'both'; if (!pee) delete l.d.pee; if (!poo) ['poo', 'color', 'tex', 'diarrhea', 'mucus'].forEach(function (x) { delete l.d[x]; }); } P.save(); }
+      P.render(); return;
+    }
+    if (v.indexOf('__s.') === 0) { var j = v.indexOf('='); if (v.slice(j + 1) === '') { delete P.ui.sheet[v.slice(4, j)]; P.render(); return; } }
+    setPrev(v, el);
+  };
 
   /* ---------- Pump: left, right or both, amount per side ---------- */
   SH.pump = function (s) {
     if (s.L == null) s.L = U.ozToMl(2); if (s.R == null) s.R = U.ozToMl(2); if (s.min == null) s.min = 15;
     var side = s.side || 'both', ks = side === 'both' ? ['L', 'R'] : [side], tot = ks.reduce(function (a, k) { return a + s[k]; }, 0);
     return K.sheetH('Pumping', 'Total ' + U.vol(tot)) + K.seg('__s.side', [['both', 'Both sides'], ['L', 'Left'], ['R', 'Right']], side) +
-      '<div class="' + (ks.length > 1 ? 'inrow' : '') + '">' + ks.map(function (k) { return '<div><div class="center sub">' + (k === 'L' ? 'Left' : 'Right') + '</div><div class="stepper" style="margin-top:var(--space-2);padding:var(--space-2)"><button style="width:44px;height:44px" data-a="pstep" data-v="' + k + '|-1" aria-label="Less">−</button><div class="v" style="font-size:26px">' + U.vol(s[k]).split(' ')[0] + '<small>' + (U.us() ? 'oz' : 'ml') + '</small></div><button style="width:44px;height:44px" data-a="pstep" data-v="' + k + '|1" aria-label="More">+</button></div></div>'; }).join('') + '</div>' +
+      '<div class="' + (ks.length > 1 ? 'inrow' : '') + '">' + ks.map(function (k) { return '<div><div class="center sub">' + (k === 'L' ? 'Left' : 'Right') + '</div><div class="stepper" style="margin-top:var(--space-2);padding:var(--space-2)"><button style="width:44px;height:44px" data-a="pstep" data-v="' + k + '|-1" aria-label="Less">−</button><div class="v" style="font-size:26px">' + U.vol(s[k]).split(' ')[0] + '<small>' + (U.isOz() ? 'oz' : 'ml') + '</small></div><button style="width:44px;height:44px" data-a="pstep" data-v="' + k + '|1" aria-label="More">+</button></div></div>'; }).join('') + '</div>' +
       '<div class="fld"><label>How long</label>' + K.pills('__s.min', [[10, '10 min'], [15, '15 min'], [20, '20 min'], [30, '30 min'], [45, '45 min']], s.min) + '</div>' +
       K.timeAdj('Time', 'at', s.at || P.now()) +
       '<div class="ab-li" style="padding:var(--space-3) 0"><span class="t"><b>Add to milk stash</b><span>Fridge · use by ' + F.short(P.now() + 4 * DAY) + ' (CDC storage guide)</span></span>' + '<button class="ab-switch' + (s.stash !== false ? ' on' : '') + '" data-a="set" data-v="__s.stash=' + (s.stash === false) + '" role="switch" aria-checked="' + (s.stash !== false) + '"></button></div>' +
@@ -347,26 +419,96 @@
     P.addLog('solids', t, { food: food, meal: meal, amt: s.amt || 'Some', reaction: s.reaction || 'Loved it', first: !tried }, null, { msg: esc(food) + ' saved' + (!tried ? ' · a first!' : '') }); P.render();
   };
 
-  /* ---------- Temperature ---------- */
+  /* ---------- Temperature: method, symptoms, the fever line for that method ---------- */
+  var TEMP_HOW = ['Forehead', 'Ear', 'Armpit', 'Rectal', 'Mouth'];
+  /* Fever lines by method (AAP, healthychildren.org): rectal, ear, forehead 100.4°F · mouth 100°F · armpit 99°F */
+  var FEVER = { Rectal: 38.0, Ear: 38.0, Forehead: 38.0, Mouth: 37.8, Armpit: 37.2 };
+  var SYM = ['Fussy', 'Sleepy', 'Not eating well', 'Cough', 'Runny nose', 'Vomiting', 'Diarrhea', 'Rash', 'Teething', 'Pulling ears'];
+  P.isFever = function (d) { return d.c >= (FEVER[d.how] || 38.0) - 0.001; };
+  function tempGuide(d, b) {
+    var m = F.months(b.birth), pr = P.pr(b), fev = P.isFever(d);
+    if (d.c >= 40 - 0.001) return K.note('<b>Call your pediatrician now.</b> 104°F (40°C) or higher always needs a doctor’s advice. Emergency: 911.', 'health-soft');
+    if (fev && m < 3) return K.note('<b>Call your pediatrician now.</b> A fever in a baby under 3 months always needs a doctor' + (d.how !== 'Rectal' ? ' — they may ask you to check it with a rectal reading' : '') + '. Emergency: 911.', 'health-soft');
+    if (fev) return K.note('That counts as a fever for ' + (/^[AEIOU]/.test(d.how) ? 'an ' : 'a ') + d.how.toLowerCase() + ' reading. Call your pediatrician if you’re worried, if ' + pr.s + ' seems unwell, or if it lasts. Emergency: 911.', 'health-soft');
+    if (m < 3 && d.how !== 'Rectal') return K.note('Under 3 months, a rectal reading is the most accurate. Ask your pediatrician how to take one.');
+    return '';
+  }
+  function symPills(tgt, sy) { return '<div class="ab-pills">' + SYM.map(function (x) { var on = sy.indexOf(x) >= 0; return '<button class="ab-pill' + (on ? ' on' : '') + '" data-a="sytog" data-v="' + tgt + '|' + x + '" aria-pressed="' + on + '">' + x + '</button>'; }).join('') + '</div>'; }
+  function tempStepper(c, act) { return '<div class="stepper"><button data-a="' + act + '" data-v="-1" aria-label="Lower">−</button><div class="v">' + U.temp(c).replace(/°.*/, '') + '<small>' + (U.isF() ? '°F' : '°C') + '</small></div><button data-a="' + act + '" data-v="1" aria-label="Higher">+</button></div>'; }
   SH.temp = function (s) {
-    if (s.c == null) s.c = 37.0;
-    var f = s.c * 9 / 5 + 32, b = P.baby(), m = F.months(b.birth), pr = P.pr(b);
-    var guide = f >= 100.4 ? (m < 3 ? K.note('<b>Call your pediatrician now.</b> A fever of 100.4°F or higher in a baby under 3 months always needs a doctor. Emergency: 911.', 'health-soft') : K.note('That counts as a fever. Call your pediatrician if you’re worried, if ' + pr.s + ' seems unwell, or if it lasts. Emergency: 911.', 'health-soft')) : '';
-    return K.sheetH('Temperature', 'We record it. Your pediatrician decides what it means.') +
-      '<div class="stepper"><button data-a="tstep" data-v="-1" aria-label="Lower">−</button><div class="v">' + U.temp(s.c).replace(/°.*/, '') + '<small>' + (U.us() ? '°F' : '°C') + '</small></div><button data-a="tstep" data-v="1" aria-label="Higher">+</button></div>' +
-      '<div class="fld"><label>Taken</label>' + K.seg('__s.how', ['Forehead', 'Ear', 'Armpit', 'Rectal'], s.how || 'Forehead', 'sm') + '</div>' + guide + K.btn('Save', 'data-a="tempsave"');
+    if (s.c == null) { var lt = P.last('temp'); s.c = 37.0; if (!s.how) s.how = lt ? lt.d.how : F.months(P.baby().birth) < 3 ? 'Rectal' : 'Forehead'; }
+    var b = P.baby(), d = { c: s.c, how: s.how || 'Forehead' };
+    return K.sheetH('Temperature', 'We record it. Your pediatrician decides what it means.') + tempStepper(s.c, 'tstep') +
+      '<div class="fld"><label>Taken</label>' + K.seg('__s.how', TEMP_HOW, d.how, 'sm') + '<span class="hint">Fever line for ' + d.how.toLowerCase() + ': ' + U.temp(FEVER[d.how]) + '</span></div>' + tempGuide(d, b) +
+      '<div class="fld"><label>Symptoms <span class="opt">· optional</span></label>' + symPills('s', s.sy || []) + '</div>' +
+      K.timeAdj('Time', 'at', s.at || P.now()) + K.btn('Save', 'data-a="tempsave"');
   };
-  A.tstep = function (v) { var s = P.ui.sheet; s.c = Math.round((s.c + +v * (U.us() ? 1 / 18 : .1)) * 1000) / 1000; P.render(); };
-  A.tempsave = function () { var s = P.ui.sheet; P.ui.sheet = null; P.addLog('temp', P.now(), { c: s.c, how: s.how || 'Forehead' }); P.render(); };
+  A.tstep = function (v) { var s = P.ui.sheet; s.c = Math.round((s.c + +v * (U.isF() ? 1 / 18 : .1)) * 1000) / 1000; P.render(); };
+  A.ltstep = function (v) { var l = P.st.logs.filter(function (x) { return x.id === P.ui.sheet.lid; })[0]; if (!l) return; l.d.c = Math.round((l.d.c + +v * (U.isF() ? 1 / 18 : .1)) * 1000) / 1000; P.save(); P.render(); };
+  A.sytog = function (v) {
+    var p = v.split('|'), lg = p[0] === 's' ? null : P.st.logs.filter(function (x) { return x.id === p[0]; })[0], o = lg ? lg.d : P.ui.sheet; if (!o) return;
+    var a = o.sy = o.sy || [], i = a.indexOf(p[1]); if (i >= 0) a.splice(i, 1); else a.push(p[1]); if (!a.length) delete o.sy; P.save(); P.render();
+  };
+  A.tempsave = function () { var s = P.ui.sheet, d = { c: s.c, how: s.how || 'Forehead' }; if (s.sy && s.sy.length) d.sy = s.sy.slice(); P.ui.sheet = null; P.addLog('temp', s.at || P.now(), d, null, { msg: 'Temperature saved · ' + U.temp(d.c) }); P.render(); };
+  P.editFields = P.editFields || {};
+  P.editFields.temp = function (l) { return '<div style="height:var(--space-5)"></div>' + tempStepper(l.d.c, 'ltstep') + '<div class="fld"><label>Taken</label>' + K.seg('__l.how', TEMP_HOW, l.d.how, 'sm') + '</div>' + tempGuide(l.d, P.baby(l.b)) + '<div class="fld"><label>Symptoms</label>' + symPills(l.id, l.d.sy || []) + '</div>'; };
 
-  /* ---------- Medicine: log what was given, never suggest a dose ---------- */
-  SH.med = function () {
-    return K.sheetH('Medicine', 'Log a dose that was given.') + P.st.meds.map(function (m) {
-      var last = P.logs(0, Infinity, 'med').filter(function (l) { return l.d.medId === m.id; }).pop();
-      return '<div class="card" style="background:var(--surface-2)"><div class="card-h">' + K.cat('health', 'pill', true) + '<span class="t"><b>' + esc(m.name) + '</b><span>' + (last ? 'Last given ' + F.ago(last.t) + (last.by !== P.st.user.name ? ' by ' + esc(last.by) : '') : 'Not given yet') + '</span></span><button class="ab-btn ab-btn-primary sm" data-a="medgive" data-v="' + m.id + '">Given</button></div></div>';
-    }).join('') + K.note('We never suggest doses. Give only what your pediatrician recommended, as they told you.') + '<div class="center"><button class="linkbtn" data-go="meds">Manage medicines</button></div>';
+  /* ---------- Medicines, vitamins, probiotics: record what was given, in the parent's own unit. Never suggest a dose. ---------- */
+  P.MED_KIND = [['medicine', 'Medicine'], ['vitamin', 'Vitamin'], ['probiotic', 'Probiotic'], ['supplement', 'Supplement'], ['other', 'Other']];
+  P.MED_UNITS = ['ml', 'mg', 'drops', 'tablets', 'tsp', 'tbsp', 'puffs', 'sachets', 'scoops'];
+  P.medAmt = function (amt, unit) {
+    if (amt == null || amt === '' || isNaN(+amt)) return '';
+    var u = unit || 'ml'; if (+amt === 1) u = { drops: 'drop', tablets: 'tablet', puffs: 'puff', sachets: 'sachet', scoops: 'scoop' }[u] || u;
+    return (+amt) + ' ' + u;
   };
-  A.medgive = function (v) { var m = P.st.meds.filter(function (x) { return x.id === v; })[0]; P.ui.sheet = null; P.addLog('med', P.now(), { name: m.name, medId: m.id }, null, { msg: esc(m.name) + ' logged as given' }); P.render(); };
+  P.medLast = function (m, bid) { return P.logs(0, Infinity, 'med', bid).filter(function (l) { return l.d.medId === m.id; }).pop() || null; };
+  P.medSched = function (m) { var s = m.sched || (m.daily ? 'daily' : 'asneeded'); return s === 'asneeded' ? 'As needed' : s === 'twice' ? 'Twice a day' + (m.remind ? ' · from ' + m.remind : '') : s === 'every' ? 'Every ' + m.every + ' hours' : 'Once a day' + (m.remind ? ' · ' + m.remind : ''); };
+  /* The guard: the parent's own schedule, never a dose rule of ours */
+  P.medGuard = function (m) {
+    var last = P.medLast(m); if (!last) return null;
+    var s = m.sched || (m.daily ? 'daily' : 'asneeded'), n = P.now(), who = last.by !== P.st.user.name ? ' by ' + esc(last.by) : '';
+    if (s === 'every' && m.every && n - last.t < m.every * HR) return { t: 'Given ' + F.ago(last.t) + who, s: 'Your schedule says every ' + m.every + ' hours — next after ' + F.time(last.t + m.every * HR) };
+    if (s === 'daily' && last.t >= P.mid(n)) return { t: 'Already given today at ' + F.time(last.t) + who, s: 'Your schedule says once a day' };
+    if (s === 'twice' && P.logs(P.mid(n), Infinity, 'med').filter(function (l) { return l.d.medId === m.id; }).length >= 2) return { t: 'Given twice today' + who, s: 'Your schedule says twice a day' };
+    return null;
+  };
+  SH.med = function () {
+    var meds = P.st.meds.filter(function (m) { return !m.stopped; });
+    return K.sheetH('Medicines & vitamins', 'Log what was given. Tap a name to change the amount.') + meds.map(function (m) {
+      var last = P.medLast(m), g = P.medGuard(m);
+      return '<div class="card" style="background:var(--surface-2)"><div class="card-h"><button class="medname" data-a="give" data-v="' + m.id + '">' + K.cat('health', 'pill', true) + '<span class="t"><b>' + esc(m.name) + (m.amt != null && m.amt !== '' ? ' <span class="opt">· ' + P.medAmt(m.amt, m.unit) + '</span>' : '') + '</b><span' + (g ? ' style="color:var(--warning)"' : '') + '>' + (g ? g.t : last ? 'Last given ' + F.ago(last.t) + (last.by !== P.st.user.name ? ' by ' + esc(last.by) : '') : 'Not given yet') + '</span></span></button><button class="ab-btn ab-btn-primary sm" data-a="medgive" data-v="' + m.id + '">Given</button></div></div>';
+    }).join('') + '<button class="addrow" data-a="give" data-v="__once">' + ic('plus') + 'Something not on the list</button>' +
+      K.note('We never suggest doses. Give only what your pediatrician recommended, as they told you. Poison Control: 1-800-222-1222.') + '<div class="center"><button class="linkbtn" data-go="meds">Manage medicines</button></div>';
+  };
+  function medById(id) { return P.st.meds.filter(function (x) { return x.id === id; })[0]; }
+  function giveLog(m, t, amt, unit) {
+    var d = { name: m.name, medId: m.id, kind: m.kind || 'medicine' }; if (amt != null && amt !== '' && !isNaN(+amt)) { d.amt = +amt; d.unit = unit || 'ml'; }
+    P.ui.sheet = null; P.addLog('med', t, d, null, { msg: esc(m.name) + ' logged' + (d.amt != null ? ' · ' + P.medAmt(d.amt, d.unit) : '') }); P.render();
+  }
+  A.medgive = function (v) {
+    var m = medById(v); if (!m) return; var g = P.medGuard(m);
+    if (g) { P.ui.dialog = { title: g.t, text: g.s + '. Log another dose anyway? If you’re unsure, call your pediatrician or Poison Control (1-800-222-1222).', ok: 'Log it', cancel: 'Don’t log', onOk: function () { giveLog(m, P.now(), m.amt, m.unit); } }; P.render(); return; }
+    giveLog(m, P.now(), m.amt, m.unit);
+  };
+  A.give = function (v) { delete P.st.__gamt; delete P.st.__gname; var m = v === '__once' ? null : medById(v); P.sheet('give', { mid: v, amt: m && m.amt != null ? String(m.amt) : '', unit: (m && m.unit) || 'ml', keepFor: true }); };
+  SH.give = function (s) {
+    var once = s.mid === '__once', m = once ? null : medById(s.mid), g = m && P.medGuard(m);
+    return K.sheetH(once ? 'Something not on the list' : esc(m.name), once ? 'A one-time medicine, vitamin or remedy.' : P.medSched(m) + (m.how ? ' · ' + esc(m.how) : '')) +
+      (g ? K.note('<b>' + g.t + '.</b> ' + g.s + '.', 'health-soft') : '') +
+      (once ? '<div class="fld"><label for="gn">Name</label><input id="gn" class="inp" data-in="__gname" placeholder="e.g. Saline drops" value="' + esc(P.st.__gname || '') + '"></div><div class="fld"><label>Kind</label>' + K.pills('__s.kind', P.MED_KIND, s.kind || 'medicine') + '</div>' : '') +
+      '<div class="fld"><label for="ga">Amount given <span class="opt">· as your pediatrician told you</span></label><div class="amtrow"><input id="ga" class="inp" inputmode="decimal" data-in="__gamt" placeholder="—" value="' + esc(P.st.__gamt != null ? P.st.__gamt : s.amt) + '">' + K.pills('__s.unit', P.MED_UNITS, s.unit || 'ml') + '</div></div>' +
+      K.timeAdj('Given at', 'at', s.at || P.now()) + K.btn('Save', 'data-a="givesave"') +
+      '<p class="fine">We record the amount you type. We never suggest one.</p>';
+  };
+  A.givesave = function () {
+    var s = P.ui.sheet, amt = P.st.__gamt != null ? P.st.__gamt : s.amt, m;
+    if (s.mid === '__once') { var nm = (P.st.__gname || '').trim(); if (!nm) { P.toast('Add a name'); P.render(); return; } m = { id: 'once-' + P.id(), name: nm, kind: s.kind || 'medicine' }; }
+    else m = medById(s.mid);
+    delete P.st.__gamt; delete P.st.__gname; giveLog(m, s.at || P.now(), amt, s.unit);
+  };
+  P.editFields.med = function (l) {
+    return '<div class="fld" style="margin-top:var(--space-5)"><label for="la">Amount given</label><div class="amtrow"><input id="la" class="inp" inputmode="decimal" data-in="__lamt" data-lid="' + l.id + '" placeholder="—" value="' + esc(l.d.amt != null ? l.d.amt : '') + '">' + K.pills('__l.unit', P.MED_UNITS, l.d.unit || 'ml') + '</div></div>';
+  };
 
   /* ---------- Activity (tummy time timer, bath, outside) ---------- */
   SH.activity = function () {
@@ -390,20 +532,35 @@
     var who = l.by === P.st.user.name ? 'You' : esc(l.by);
     return K.sheetH('Details', F.day(l.t) + ' at ' + F.time(l.t) + ' · logged by ' + who) +
       '<div class="card" style="background:var(--surface-2)"><div class="card-h">' + K.cat(T[l.type].cat, T[l.type].icon) + '<span class="t"><b>' + P.title(l) + '</b><span>' + (P.detail(l) || '—') + '</span></span></div></div>' +
+      (P.editFields[l.type] ? P.editFields[l.type](l) : '') +
       '<div class="fld"><label for="lnote">Note</label><textarea class="inp" id="lnote" rows="3" data-in="__lognote" data-lid="' + l.id + '" placeholder="' + (NOTE_HINT[l.type] || 'Anything worth remembering or telling the pediatrician') + '">' + esc((l.d && l.d.note) || '') + '</textarea></div>' +
       '<div class="fld"><label>Photos</label>' + K.photos(l) + '</div>' +
       '<div class="timeadj"><span>Move time</span><div><button data-a="shift" data-v="' + l.id + '|-5">−5 min</button><button data-a="shift" data-v="' + l.id + '|5">+5 min</button></div></div>' +
       K.btn('Done', 'data-a="closesheet"', 'ab-btn-secondary') + '<div class="center" style="margin-top:var(--space-2)"><button class="linkbtn danger" data-a="dellog" data-v="' + l.id + '">Delete</button></div>' +
       '<p class="fine">Everyone in the Care Circle sees changes right away. Edits are kept in the activity log.</p>';
   };
+  /* Kind-specific fields on a saved log's Details sheet (edit in place, saved at once) */
+  P.editFields = P.editFields || {};
+  P.editFields.diaper = function (l) {
+    return '<div class="fld" style="margin-top:var(--space-5)"><label>Diaper</label>' + K.seg('__l.kind', [['wet', 'Wet'], ['dirty', 'Dirty'], ['both', 'Both'], ['dry', 'Dry']], l.d.kind, 'sm') + '</div>' + diaperFields(l.d, '__l.', P.baby(l.b));
+  };
   var NOTE_HINT = { breast: 'Latched well, fussy on the left…', bottle: 'Took it slowly, burped twice…', tube: 'Tolerated well, vented once…', sleep: 'Fell asleep on her own…', diaper: 'Looked a bit green, some redness…', pump: 'Lower than usual this morning…', solids: 'First time, made a face…', temp: 'After the vaccines…', med: 'Given with a feed…', activity: 'Lifted her head for 10 seconds…' };
   var prevInput = P.onInput;
   P.onInput = function (p, v, el) {
+    if (p === '__lamt') { var la = P.st.logs.filter(function (x) { return x.id === el.getAttribute('data-lid'); })[0]; if (la) { var nv = v.trim(); if (nv === '' || isNaN(+nv)) delete la.d.amt; else { la.d.amt = +nv; if (!la.d.unit) la.d.unit = 'ml'; } delete P.st.__lamt; P.save(); } return; }
     if (p === '__lognote') { var l = P.st.logs.filter(function (x) { return x.id === el.getAttribute('data-lid'); })[0]; if (l) { l.d.note = v; delete P.st.__lognote; P.save(); } return; }
     if (prevInput) prevInput(p, v, el);
   };
+  /* Photos can sit on a log or on another record (vaccine card, a first): P.photoHost finds where */
+  P.photoHosts = P.photoHosts || [];
+  P.photoHost = function (id) {
+    var l = P.st.logs.filter(function (x) { return x.id === id; })[0];
+    if (l) return { d: l.d, title: P.title(l) + ' · ' + F.day(l.t) + ' at ' + F.time(l.t), back: 'data-a="editlog" data-v="' + l.id + '"', after: function () { A.editlog(l.id); } };
+    for (var i = 0; i < P.photoHosts.length; i++) { var h = P.photoHosts[i](id); if (h) return h; }
+    return null;
+  };
   A.logphoto = function (val, el) {
-    var lid = el.getAttribute('data-v'), f = el.files && el.files[0], l = P.st.logs.filter(function (x) { return x.id === lid; })[0]; if (!f || !l) return;
+    var hid = el.getAttribute('data-v'), f = el.files && el.files[0], h = P.photoHost(hid); if (!f || !h) return;
     var img = new Image(), url = URL.createObjectURL(f);
     img.onload = function () {
       var max = 720, k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
@@ -411,18 +568,22 @@
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
       var pid = P.addPhoto(c.toDataURL('image/jpeg', .72));
       if (!pid) { P.toast('Photo storage on this phone is full for the prototype'); P.render(); return; }
-      (l.d.photos = l.d.photos || []).push(pid); P.toast('Photo added'); P.render();
+      (h.d.photos = h.d.photos || []).push(pid); P.save(); P.toast('Photo added'); P.render();
     };
     img.src = url;
   };
-  A.photoview = function (v) { var p = v.split('|'); P.sheet('photo', { lid: p[0], i: +p[1], keepFor: true }); };
+  A.photoview = function (v) { var p = v.split('|'); P.sheet('photo', { lid: p[0], i: +p[1], keepFor: true, ret: P.ui.sheet ? JSON.parse(JSON.stringify(P.ui.sheet)) : null }); };
   SH.photo = function (s) {
-    var l = P.st.logs.filter(function (x) { return x.id === s.lid; })[0]; if (!l) return K.sheetH('Not found');
-    var pid = (l.d.photos || [])[s.i];
-    return K.sheetH('Photo', P.title(l) + ' · ' + F.day(l.t) + ' at ' + F.time(l.t)) + '<img class="phbig" src="' + P.photo(pid) + '" alt="Photo on this log">' +
-      K.btn('Back to details', 'data-a="editlog" data-v="' + l.id + '"', 'ab-btn-secondary') + '<div class="center" style="margin-top:var(--space-2)"><button class="linkbtn danger" data-a="photodel" data-v="' + l.id + '|' + s.i + '">Remove photo</button></div>';
+    var h = P.photoHost(s.lid); if (!h) return K.sheetH('Not found');
+    var pid = (h.d.photos || [])[s.i];
+    return K.sheetH('Photo', h.title) + '<img class="phbig" src="' + P.photo(pid) + '" alt="Photo">' +
+      K.btn('Back', s.ret ? 'data-a="photoback"' : h.back, 'ab-btn-secondary') + '<div class="center" style="margin-top:var(--space-2)"><button class="linkbtn danger" data-a="photodel" data-v="' + s.lid + '|' + s.i + '">Remove photo</button></div>';
   };
-  A.photodel = function (v) { var p = v.split('|'), l = P.st.logs.filter(function (x) { return x.id === p[0]; })[0]; var pid = l.d.photos.splice(+p[1], 1)[0]; P.delPhoto(pid); P.toast('Photo removed'); A.editlog(l.id); };
+  A.photoback = function () { var r = P.ui.sheet && P.ui.sheet.ret; P.ui.sheet = r || null; P.render(); };
+  A.photodel = function (v) {
+    var p = v.split('|'), h = P.photoHost(p[0]); if (!h) return; var pid = h.d.photos.splice(+p[1], 1)[0]; P.delPhoto(pid); P.save(); P.toast('Photo removed');
+    var r = P.ui.sheet && P.ui.sheet.ret; if (r) { P.ui.sheet = r; P.render(); } else if (h.after) h.after(); else { P.ui.sheet = null; P.render(); }
+  };
   A.shift = function (v) { var p = v.split('|'), l = P.st.logs.filter(function (x) { return x.id === p[0]; })[0]; var d = +p[1] * MIN; if (l.t + d > P.now()) return; l.t += d; if (l.end) l.end += d; P.render(); };
   A.dellog = function (v) { var l = P.st.logs.filter(function (x) { return x.id === v; })[0]; P.ui.deleted = l; P.delLog(v); P.ui.sheet = null; P.toast('Deleted', { undo: v, act: 'restore' }); P.render(); };
   A.restore = function () { var l = P.ui.deleted; if (l) { P.st.logs.push(l); P.st.logs.sort(function (a, c) { return a.t - c.t; }); } P.ui.toast = null; P.render(); };

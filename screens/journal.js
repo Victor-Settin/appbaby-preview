@@ -31,7 +31,7 @@
   S.journal = {
     group: 'Memories', name: 'Journal', tabs: true,
     note: 'Memories and milestones in one calm feed the whole Care Circle can love. Photos you add here are real (picked from this device). Milestones use the CDC “Learn the Signs. Act Early.” checklists.',
-    try: ['Tap "Add a memory" and pick a photo.', 'Tap the heart on a memory.', 'Open Milestones and tick one.'],
+    try: ['Tap "Add a memory" and pick a photo.', 'Tap the heart on a memory.', 'Open Firsts: the baby’s own timeline.', 'Open Milestones and tick one.'],
     render: function () {
       var st = P.st;
       if (st.fam && P.kids().length > 1) {
@@ -44,6 +44,8 @@
       var month = Math.floor(F.months(b.birth)), adj = F.months(b.birth) - (b.early ? b.early / 4.35 : 0);
       return '<div class="body tabbed"><div class="today-top"><div><h1 class="d">Journal</h1><p class="sub">' + esc(b.name) + ' · ' + F.age(b.birth) + '</p></div><button class="avbtn" data-a="sheet" data-v="memory" aria-label="Add a memory" style="background:var(--brand);color:var(--on-brand);display:grid;place-items:center"><span style="width:22px;height:22px">' + ic('plus') + '</span></button></div>' + K.kidbar() +
         (adj < 8 ? '<button class="card" data-go="milestones"><span class="card-h">' + K.cat('milestone', 'star') + '<span class="t"><b>' + g + '-month milestones</b><span>' + done + ' of ' + list.length + ' noticed</span></span><span style="width:18px;color:var(--ink-tertiary)">' + ic('chevron') + '</span></span><div class="prog" style="margin-top:var(--space-4)"><i style="width:' + Math.round(done / list.length * 100) + '%"></i></div></button>' : '') +
+        (function () { var fl = st.firsts || [], lf = fl.slice().sort(function (a, c) { return c.t - a.t; })[0]; return '<button class="card" data-go="firsts"><span class="card-h">' + K.cat('milestone', 'star') + '<span class="t"><b>Firsts</b><span>' + (lf ? fl.length + ' so far · latest: ' + esc(lf.name) : 'First smile, first tooth, first steps…') + '</span></span><span style="width:18px;color:var(--ink-tertiary)">' + ic('chevron') + '</span></span></button>'; })() +
+        '<button class="card" data-go="learn"><span class="card-h">' + K.cat('brand', 'book') + '<span class="t"><b>Learn</b><span>Sleep, feeding, development — for ' + esc(b.name) + '’s age</span></span><span style="width:18px;color:var(--ink-tertiary)">' + ic('chevron') + '</span></span></button>' +
         (month >= 1 && month < 24 && !st.memories.some(function (m) { return m.month === month; }) ? '<button class="card" data-a="sheet" data-v="memory" style="background:var(--brand-soft)"><span class="card-h">' + K.cat('brand', 'camera') + '<span class="t"><b>Month ' + month + ' photo</b><span>' + esc(b.name) + ' turned ' + month + ' months. Add this month’s picture.</span></span></span></button>' : '') +
         '<div class="over">Memories</div>' + (st.memories.length ? st.memories.slice().sort(function (a, c) { return c.t - a.t; }).map(mem).join('') : '<div class="card empty"><b>Your first memory</b>A photo, a first, a funny moment. Only your Care Circle sees it.<div style="height:var(--space-4)"></div>' + K.btn('Add a memory', 'data-a="sheet" data-v="memory"', 'ab-btn-secondary') + '</div>') +
         '</div>' + P.tabbar('journal');

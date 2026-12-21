@@ -36,7 +36,14 @@
     hand: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7 6 6 0 0 1-5-3l-2.5-4a1.5 1.5 0 0 1 2.5-1.5L8 15"/>',
     swap: '<path d="M7 7h12l-3-3M17 17H5l3 3"/>',
     download: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19h14"/>',
-    search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>'
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+    roll: '<path d="M4.5 12a7.5 7.5 0 0 1 13-5.1M19.5 12a7.5 7.5 0 0 1-13 5.1"/><path d="M18 3.5v3.8h-3.8M6 20.5v-3.8h3.8"/>',
+    ball: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5c-3 3-3 14 0 17M12 3.5c3 3 3 14 0 17M3.5 12h17"/>',
+    leaf: '<path d="M5 19C5 10.5 10 5.5 19.5 4.5 18.5 14 13.5 19 5 19z"/><path d="M5 19l7.5-7.5"/>',
+    scissors: '<circle cx="6" cy="6.5" r="2.5"/><circle cx="6" cy="17.5" r="2.5"/><path d="M8.2 7.8L20 18M8.2 16.2L20 6"/>',
+    tooth: '<path d="M7.5 3.5c-2.3 0-3.8 1.8-3.8 4.2 0 2.3 1.4 3.8 1.9 6.1.5 2.8.9 6.7 2.4 6.7s1.7-3.7 2.3-5.6c.3-.9.7-1.4 1.7-1.4s1.4.5 1.7 1.4c.6 1.9.8 5.6 2.3 5.6s1.9-3.9 2.4-6.7c.5-2.3 1.9-3.8 1.9-6.1 0-2.4-1.5-4.2-3.8-4.2-1.8 0-2.7.9-4.5.9s-2.7-.9-4.5-.9z"/>',
+    tv: '<rect x="3" y="6.5" width="18" height="12" rx="2"/><path d="M9 21h6M8.5 3l3.5 3.5L15.5 3"/>',
+    music: '<path d="M9 17.5V5.5l10.5-2v12"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17" cy="15.5" r="2.5"/>'
   };
   function icon(n) {
     if (XI[n]) return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + XI[n] + '</svg>';
@@ -53,10 +60,12 @@
   var MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   var WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var WDL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function h24() { return !!(window.P && P.st && P.st.prefs && String(P.st.prefs.clock) === '24'); }
+  function dmy() { return !!(window.P && P.st && P.st.prefs && P.st.prefs.dateFmt === 'dmy'); }
   var F = {
-    time: function (t) { var d = new Date(t), h = d.getHours(); return ((h + 11) % 12 + 1) + ':' + pad(d.getMinutes()) + ' ' + (h < 12 ? 'AM' : 'PM'); },
-    hm: function (t) { var d = new Date(t); return ((d.getHours() + 11) % 12 + 1) + ':' + pad(d.getMinutes()); },
-    date: function (t) { var d = new Date(t); return pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + '/' + d.getFullYear(); },
+    time: function (t) { var d = new Date(t), h = d.getHours(); if (h24()) return pad(h) + ':' + pad(d.getMinutes()); return ((h + 11) % 12 + 1) + ':' + pad(d.getMinutes()) + ' ' + (h < 12 ? 'AM' : 'PM'); },
+    hm: function (t) { var d = new Date(t); return (h24() ? pad(d.getHours()) : ((d.getHours() + 11) % 12 + 1)) + ':' + pad(d.getMinutes()); },
+    date: function (t) { var d = new Date(t); return dmy() ? pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() : pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + '/' + d.getFullYear(); },
     short: function (t) { var d = new Date(t); return MON[d.getMonth()] + ' ' + d.getDate(); },
     day: function (t) {
       var d0 = mid(now()), m = mid(t);
@@ -85,11 +94,14 @@
   /* Units: storage is SI; conversion only here (mirrors packages/core/units) */
   var U = {
     us: function () { return P.st.units !== 'metric'; },
-    vol: function (ml) { if (!U.us()) return Math.round(ml / 5) * 5 + ' ml'; var oz = Math.round(ml / 29.5735 * 2) / 2; return oz + ' oz'; },
+    /* Each measure can differ (Settings → Units): volume, weight, length, temperature */
+    pref: function (k) { var p = P.st.prefs || {}, m = P.st.units === 'metric'; return p['u_' + k] || (m ? { vol: 'ml', w: 'kg', len: 'cm', temp: 'C' } : { vol: 'oz', w: 'lb', len: 'in', temp: 'F' })[k]; },
+    isOz: function () { return U.pref('vol') === 'oz'; }, isLb: function () { return U.pref('w') === 'lb'; }, isIn: function () { return U.pref('len') === 'in'; }, isF: function () { return U.pref('temp') === 'F'; },
+    vol: function (ml) { if (!U.isOz()) return Math.round(ml / 5) * 5 + ' ml'; var oz = Math.round(ml / 29.5735 * 2) / 2; return oz + ' oz'; },
     ozToMl: function (oz) { return oz * 29.5735; },
-    w: function (g) { if (!U.us()) return (g / 1000).toFixed(2) + ' kg'; var oz = g / 28.3495, lb = Math.floor(oz / 16); return lb + ' lb ' + Math.round(oz - lb * 16) + ' oz'; },
-    len: function (cm) { return U.us() ? (cm / 2.54).toFixed(1) + ' in' : cm.toFixed(1) + ' cm'; },
-    temp: function (c) { return U.us() ? (c * 9 / 5 + 32).toFixed(1) + '°F' : c.toFixed(1) + '°C'; }
+    w: function (g) { if (!U.isLb()) return (g / 1000).toFixed(2) + ' kg'; var oz = g / 28.3495, lb = Math.floor(oz / 16), r = Math.round(oz - lb * 16); if (r === 16) { lb++; r = 0; } return lb + ' lb ' + r + ' oz'; },
+    len: function (cm) { return U.isIn() ? (cm / 2.54).toFixed(1) + ' in' : cm.toFixed(1) + ' cm'; },
+    temp: function (c) { return U.isF() ? (c * 9 / 5 + 32).toFixed(1) + '°F' : c.toFixed(1) + '°C'; }
   };
 
   /* ---------- Log types ---------- */
@@ -141,10 +153,19 @@
       out.push(((P.TUBE_HOW || {})[d.how] || '') + (d.rate ? ' ' + d.rate + ' ml/h' : '') + (d.min ? ' · ' + d.min + ' min' : ''));
       if (d.flush) out.push(U.vol(d.flush) + ' flush');
     }
+    if (l.type === 'diaper' && P.DIAPER) {
+      var D = P.DIAPER;
+      if (d.pee) out.push('Pee ' + D.amt[d.pee].toLowerCase());
+      if (d.poo) out.push('Poo ' + D.amt[d.poo].toLowerCase());
+      if (d.color) out.push('<i class="swd" style="--c:var(--stool-' + d.color + ')"></i>' + D.color[d.color]);
+      if (d.tex) out.push(D.tex[d.tex]);
+      ['diarrhea', 'mucus', 'rash', 'cream'].forEach(function (k) { if (d[k]) out.push({ diarrhea: 'Diarrhea', mucus: 'Mucus', rash: 'Rash', cream: 'Cream on' }[k]); });
+    }
     if (l.type === 'sleep') out.push(F.time(l.t) + ' – ' + F.time(l.end) + (d.where ? ' · ' + d.where : ''));
     if (l.type === 'pump') out.push((d.side === 'L' ? 'Left only' : d.side === 'R' ? 'Right only' : 'Left ' + U.vol(d.L || 0) + ' · Right ' + U.vol(d.R || 0)) + (d.min ? ' · ' + d.min + ' min' : ''));
     if (l.type === 'solids') { if (d.amt) out.push(d.amt); if (d.reaction) out.push(d.reaction); if (d.first) out.push('First time'); }
-    if (l.type === 'med') out.push('Given');
+    if (l.type === 'med') out.push('Given' + (d.amt != null && P.medAmt ? ' · ' + P.medAmt(d.amt, d.unit) : '') + (d.kind && d.kind !== 'medicine' ? ' · ' + d.kind : ''));
+    if (l.type === 'temp') { out.push(esc(d.how || '') + (P.isFever && P.isFever(d) ? ' · fever range' : '')); if (d.sy && d.sy.length) out.push(d.sy.map(esc).join(', ')); }
     if (l.type === 'note') out.push(esc(d.text));
     if (l.by && l.by !== P.st.user.name) out.push('by ' + esc(l.by));
     return out.join(' · ');
@@ -173,9 +194,9 @@
       naps.forEach(function (p, i) { var s = at(day, p[0], p[1]) + j(12); add('sleep', s, { where: i === 1 ? 'Stroller' : 'Crib' }, s + (p[2] + Math.round(j(12) / MIN)) * MIN); });
       add('breast', at(day, 6, 40) + j(8), { L: 10 * MIN + j(2), R: 8 * MIN + j(2) });
       add('diaper', at(day, 6, 50) + j(6), { kind: 'wet' });
-      add('med', at(day, 9, 0) + j(6), { name: 'Vitamin D drops', medId: 'm1' });
+      add('med', at(day, 9, 0) + j(6), { name: 'Vitamin D drops', medId: 'm1', kind: 'vitamin', amt: 1, unit: 'ml' }); if (b === 'b1' && k % 2 === 0) add('med', at(day, 8, 10) + j(6), { name: 'Probiotic drops', medId: 'm3', kind: 'probiotic', amt: 5, unit: 'drops' });
       add('breast', at(day, 9, 35) + j(8), { L: 8 * MIN + j(2), R: 9 * MIN + j(2) });
-      add('diaper', at(day, 9, 30) + j(10), { kind: 'dirty' });
+      add('diaper', at(day, 9, 30) + j(10), { kind: 'dirty', poo: 'medium', color: 'mustard', tex: 'seedy' });
       add('activity', at(day, 10, 25) + j(10), { kind: 'Tummy time', ms: (7 + Math.round(r() * 5)) * MIN });
       add('pump', at(day, 10, 45) + j(10), { L: U.ozToMl(2), R: U.ozToMl(2.5) });
       add('bottle', at(day, 12, 40) + j(10), { ml: U.ozToMl(4), milk: 'breast', by: 'Grandma Rose' });
@@ -183,7 +204,7 @@
       add('breast', at(day, 15, 30) + j(10), { L: 9 * MIN + j(2), R: 7 * MIN + j(2) });
       add('diaper', at(day, 15, 25) + j(8), { kind: 'wet' });
       add('bottle', at(day, 18, 0) + j(10), { ml: U.ozToMl(4.5), milk: k % 3 ? 'breast' : 'formula', by: 'Dan' });
-      add('diaper', at(day, 18, 5) + j(8), { kind: 'both', by: 'Dan' });
+      add('diaper', at(day, 18, 5) + j(8), { kind: 'both', pee: 'lot', poo: 'little', color: 'yellow', by: 'Dan' });
       if (k % 2 === 0) add('activity', at(day, 18, 50) + j(5), { kind: 'Bath', by: 'Dan' });
       add('breast', at(day, 19, 10) + j(5), { L: 10 * MIN + j(2), R: 9 * MIN + j(2) });
       add('diaper', at(day, 19, 15) + j(5), { kind: 'wet' });
@@ -206,6 +227,11 @@
     ];
     st.vax = { hepb1: birth, hepb2: birth + 31 * DAY, rsv: birth + 1 * DAY, dtap1: birth + 63 * DAY, hib1: birth + 63 * DAY, ipv1: birth + 63 * DAY, pcv1: birth + 63 * DAY, rv1: birth + 63 * DAY };
     st.miles = { m1: birth + 44 * DAY, m3: birth + 70 * DAY, m4: birth + 80 * DAY, m6: birth + 90 * DAY, m9: birth + 99 * DAY };
+    st.firsts = [
+      { id: 'f1', key: 'bath', name: 'First bath', t: birth + 9 * DAY + 18 * P.HR, note: 'Screamed, then loved it.', who: ['Sarah', 'Dan'], photos: [], by: 'Dan' },
+      { id: 'f2', key: 'smile', name: 'First smile', t: birth + 44 * DAY + 6.6 * P.HR, note: 'At 6:40 in the morning, right at me.', who: ['Sarah'], photos: [], by: 'Sarah' },
+      { id: 'f3', key: 'laugh', name: 'First laugh', t: birth + 99 * DAY + 17 * P.HR, note: 'Dan did the sneeze thing again.', who: ['Sarah', 'Dan', 'Grandma Rose'], photos: [], by: 'Sarah' }
+    ];
     st.memories = [
       { id: 'me1', t: birth + 99 * DAY, title: 'First real laugh', text: 'Dan did the sneeze thing again. She lost it.', by: 'Sarah', art: 2, likes: ['Grandma Rose', 'Dan'] },
       { id: 'me2', t: birth + 91 * DAY, title: 'Month 3', text: 'Three months of you.', by: 'Sarah', art: 1, month: 3, likes: ['Grandma Rose'] },
@@ -223,9 +249,9 @@
       notif: { nap: true, logs: true, meds: true, weekly: true },
       babies: [{ id: 'b1', name: 'Mia', sex: 'girl', birth: at(mid(n) - 107 * DAY, 4, 12), feeding: 'both', early: 0, photo: null }],
       cur: 'b1', fam: false, per: {}, logFor: null, family: null,
-      logs: [], growth: [], vax: {}, miles: {}, memories: [],
+      logs: [], growth: [], vax: {}, vaxd: {}, vaxCard: { photos: [] }, miles: {}, firsts: [], memories: [],
       timers: { sleep: null, feed: null, tummy: null },
-      meds: [{ id: 'm1', name: 'Vitamin D drops', how: 'Once a day, as the pediatrician said', remind: '9:00 AM', daily: true }, { id: 'm2', name: 'Infant acetaminophen', how: 'Only when needed — ask your pediatrician first', remind: null, daily: false }],
+      meds: [{ id: 'm1', name: 'Vitamin D drops', kind: 'vitamin', amt: 1, unit: 'ml', sched: 'daily', how: 'Once a day, as the pediatrician said', remind: '9:00 AM', daily: true }, { id: 'm3', name: 'Probiotic drops', kind: 'probiotic', amt: 5, unit: 'drops', sched: 'daily', how: 'With the morning feed', remind: '8:00 AM', daily: true }, { id: 'm2', name: 'Infant acetaminophen', kind: 'medicine', unit: 'ml', sched: 'asneeded', how: 'Only when needed — ask your pediatrician first', remind: null, daily: false }],
       questions: [{ t: 'Is it time to start a bedtime routine?', done: false }, { t: 'Rolling over — what to expect', done: false }],
       circle: [
         { id: 'u1', name: 'Sarah', role: 'Mom', kind: 'owner', color: 'feeding-soft', you: true, online: true },
@@ -288,8 +314,8 @@
      Logs carry their child id. Each child's other records (growth, vaccines, milestones,
      memories, medicines, questions, running timers) live in P.st while that child is shown,
      and in P.st.per[childId] otherwise — so every single-child screen works unchanged. */
-  var PER = ['growth', 'vax', 'miles', 'memories', 'timers', 'meds', 'questions'];
-  function blankKid() { return { growth: [], vax: {}, miles: {}, memories: [], timers: { sleep: null, feed: null, tummy: null }, meds: [], questions: [] }; }
+  var PER = ['growth', 'vax', 'vaxd', 'vaxCard', 'miles', 'firsts', 'memories', 'timers', 'meds', 'questions'];
+  function blankKid() { return { growth: [], vax: {}, vaxd: {}, vaxCard: { photos: [] }, miles: {}, firsts: [], memories: [], timers: { sleep: null, feed: null, tummy: null }, meds: [], questions: [] }; }
   P.blankKid = blankKid; P.PER = PER;
   P.kid = function (bid) {
     var st = P.st;

@@ -2,7 +2,7 @@
    the current screen. Not part of the app itself. */
 (function () {
   var P = window.P, ic = P.icon, esc = P.esc, A = P.A;
-  var ORDER = ['Install', 'First launch', 'Account', 'Baby setup', 'Privacy', 'First day', 'Everyday', 'Health', 'Memories', 'Care Circle', 'Invitee (doula)', 'Family & settings', 'Big family', 'Phone', 'Expecting'];
+  var ORDER = ['Install', 'First launch', 'Account', 'Baby setup', 'Privacy', 'First day', 'Everyday', 'Health', 'Memories', 'Care Circle', 'Invitee (doula)', 'Family & settings', 'Settings', 'Big family', 'Phone', 'Expecting', 'Coming later'];
   var NEEDS_APP = ['Everyday', 'Health', 'Memories', 'Care Circle', 'Family & settings', 'Phone'];
   function list() { var out = []; ORDER.forEach(function (g) { Object.keys(P.SCR).forEach(function (k) { if (P.SCR[k].group === g) out.push(k); }); }); return out; }
   P.screenOrder = list;
@@ -49,7 +49,7 @@
     var panel = document.getElementById('panel');
     var sc = panel.scrollTop;
     panel.innerHTML = '<button class="pn-link pn-close" data-a="pclose" aria-label="Close" style="width:44px;justify-content:center">' + ic('close') + '</button>' +
-      '<div class="pn-brand">' + window.SoftDawn.appIcon(48) + '<div><b>' + esc(P.brand.appName) + '</b><span>Interactive prototype · v0.2</span></div></div>' +
+      '<div class="pn-brand">' + window.SoftDawn.appIcon(48) + '<div><b>' + esc(P.brand.appName) + '</b><span>Interactive prototype · v0.3</span></div></div>' +
       '<button class="pn-btn pri" data-a="pfresh">Start from the App Store</button>' +
       '<button class="pn-btn" data-a="papp">Jump into the app (sample data)</button>' +
       '<button class="pn-btn" data-a="pjoin">Join as Jess, the doula</button>' +
