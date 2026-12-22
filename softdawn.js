@@ -71,6 +71,6 @@
     paint(el);
   }
   /* The app name: the rename script keeps this in step with .product/brand.json */
-  var brand = { appName: 'Warm' };
+  var brand = { appName: 'Warm Baby' };
   window.SoftDawn = { brand: brand, icons: I, icon: icon, paint: paint, appIcon: appIcon, phone: phone, mount: mount };
 })();
